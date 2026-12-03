@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowRight, Box, CheckCircle2, HeartPulse, Lock, SlidersHorizontal, Sparkles, Trash2, Unlock,
+  AlertTriangle, Box, CheckCircle2, HeartPulse, Lock, SlidersHorizontal, Sparkles, Trash2, Unlock,
 } from 'lucide-react';
 import { deleteTaskWithConfirm } from '../lib/deleteWithConfirm';
 import { usePunchlistStore } from '../store/usePunchlistStore';
@@ -10,7 +10,7 @@ import {
 import { todayISO } from '../lib/date';
 import { completeTaskWithToast } from '../lib/actions';
 import {
-  BlockerPill, DISTRESS_LABEL, EffortPill, PriorityBadge, StoreBadge,
+  BlockerPill, DISTRESS_LABEL, EffortPill, PriorityBadge,
 } from '../components/Badges';
 import { btnSecondary, card } from '../components/ui';
 import { openOnClick, useDrawerStore } from '../drawer/useDrawerStore';
@@ -148,7 +148,7 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
 
       {boxes.length > 0 && (
         <div role="region" aria-label="Boxes sitting around" className="rounded-xl border border-amber-200/90 bg-gradient-to-r from-amber-50 via-orange-50/80 to-amber-50 p-4">
-          <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700">
                 <Box size={16} aria-hidden />
@@ -170,30 +170,6 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
               </button>
             )}
           </div>
-          <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            {boxes.map((s) => (
-              <li key={s.order.id} className="flex items-center justify-between gap-3 rounded-lg border border-amber-200/80 bg-white/90 p-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StoreBadge store={s.order.store} storeName={s.order.storeName} />
-                    <span className="truncate text-xs font-bold text-slate-900">{s.order.name}</span>
-                  </div>
-                  <p className="mt-1 truncate text-[11px] text-slate-600">
-                    Unlocks:
-                    {' '}
-                    <span className="font-medium text-slate-800">{s.jumpTask.title}</span>
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <Badge tone="orange">{s.daysSitting === 0 ? 'Arrived today' : `${s.daysSitting}d sitting`}</Badge>
-                  <button type="button" className="mt-1 block text-[11px] font-semibold text-indigo-600 hover:text-indigo-800" onClick={() => jump(s.jumpTask.id)}>
-                    {`Start: ${s.jumpTask.title}`}
-                    <ArrowRight size={11} className="ml-0.5 inline" aria-hidden />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
 

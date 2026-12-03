@@ -37,8 +37,9 @@ describe('App', () => {
     seed();
     render(<App />);
     const alerts = screen.getByRole('region', { name: 'Boxes sitting around' });
-    expect(within(alerts).getByText('5d sitting')).toBeInTheDocument();
-    expect(within(alerts).getByRole('button', { name: /Start: Mount hooks/ })).toBeInTheDocument();
+    expect(within(alerts).getByText(/1 delivered item still unstarted/)).toBeInTheDocument();
+    expect(within(alerts).getByRole('button', { name: 'View Sitting Boxes →' })).toBeInTheDocument();
+    expect(within(alerts).queryByText(/Start: Mount hooks/)).not.toBeInTheDocument();
   });
 
   it('filters by tag', () => {

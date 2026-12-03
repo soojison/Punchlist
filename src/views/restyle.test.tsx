@@ -135,7 +135,7 @@ describe('sitting banner', () => {
     s().addTask({ projectId: pid, title: 'Hang lamp', blockedByOrderIds: [oid] });
     render(<App />);
     const banner = screen.getByRole('region', { name: 'Boxes sitting around' });
-    expect(within(banner).getByText('Arrived today')).toBeInTheDocument();
+    expect(within(banner).queryByText('Arrived today')).not.toBeInTheDocument();
     expect(within(banner).getByText(/1 delivered item still unstarted/)).toBeInTheDocument();
     fireEvent.click(within(banner).getByRole('button', { name: 'View Sitting Boxes →' }));
     expect(screen.getByRole('heading', { name: 'Stuff I Ordered & Incoming Deliveries' })).toBeInTheDocument();
