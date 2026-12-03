@@ -1,0 +1,500 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type {
+  DateString, DistressEntry, DistressLevel, Effort, OrderItem, OrderStatus, Priority, Project,
+  Store, Task,
+} from '../domain/types';
+import { wouldCreateCycle } from '../domain/engine/blocking';
+import { closeReturnedOrder, flagForReturn as flagReturn, orderReplacement as replaceOrder } from '../domain/engine/returns';
+import { distressToProject } from '../domain/engine/convert';
+import { newId } from '../lib/id';
+import { orderInProject, orderProjectIds, withProject } from '../domain/orders';
+import { planMove, sortByStep, taskLevels } from '../domain/taskOrder';
+import { nextSortOrder } from '../lib/sortOrder';
+import { todayISO } from '../lib/date';
+import { normalizeTags } from '../lib/tags';
+import { buildSampleData } from './sample';
+
+export interface AppData {
+  projects: Project[];
+  distress: DistressEntry[];
+  orders: OrderItem[];
+  tasks: Task[];
+}
+
+export const emptyData = (): AppData => ({
+  projects: [], distress: [], orders: [], tasks: [],
+});
+
+export interface NewTaskInput {
+  projectId: string | null;
+  title: string;
+  effort?: Effort;
+  priority?: Priority;
+  tags?: string[];
+  blockedByTaskIds?: string[];
+  blockedByOrderIds?: string[];
+}
+
+export interface NewOrderInput {
+  projectId: string | null;
+  name: string;
+  store?: Store;
+  storeName?: string;
+  alsoUsedIn?: string[];
+  status?: OrderStatus;
+  expectedDeliveryDate?: DateString | null;
+  trackingUrl?: string;
+  tags?: string[];
+}
+
+export interface NewDistressInput {
+  title: string;
+  notes?: string;
+  distressLevel?: DistressLevel;
+  tags?: string[];
+}
+
+export interface ConvertSetup {
+  title?: string;
+  description?: string;
+  orders?: { name: string; store: Store; storeName?: string }[];
+  /** waitsOn: "o:<index>" for a wizard order or "t:<index>" for an earlier wizard task. */
+  tasks?: { title: string; effort: Effort; priority: Priority; waitsOn?: string[] }[];
+}
+
+interface PunchlistState extends AppData {
+  activeTags: string[];
+
+  toggleTagFilter: (tag: string) => void;
+  clearTagFilter: () => void;
+
+  addProject: (input: { title: string; description?: string; tags?: string[] }) => string;
+  updateProject: (id: string, patch: Partial<Omit<Project, 'id'>>) => void;
+  deleteProject: (id: string) => void;
+
+  addDistress: (input: NewDistressInput) => string;
+  updateDistress: (id: string, patch: Partial<Omit<DistressEntry, 'id'>>) => void;
+  deleteDistress: (id: string) => void;
+  convertDistress: (distressId: string, setup?: ConvertSetup) => string | null;
+
+  addOrder: (input: NewOrderInput) => string | null;
+  updateOrder: (id: string, patch: Partial<Omit<OrderItem, 'id'>>) => void;
+  setOrderStatus: (id: string, status: OrderStatus, today?: DateString) => void;
+  deleteOrder: (id: string) => void;
+  flagForReturn: (orderId: string, today?: DateString, returnByDate?: DateString) => string | null;
+  orderReplacement: (orderId: string) => string | null;
+
+  addTask: (input: NewTaskInput) => string | null;
+  /** Returns false (and changes nothing) when the patch would create a dependency cycle. */
+  updateTask: (id: string, patch: Partial<Omit<Task, 'id'>>) => boolean;
+  /** Put a task where `targetId` is within the same project (the others shift). */
+  moveTask: (id: string, targetId: string) => void;
+  moveTaskBy: (id: string, delta: -1 | 1) => void;
+  /** Move a task into a project (null = no project). It goes last, and the orders it waits on join the project. */
+  assignTask: (id: string, projectId: string | null) => void;
+  /** Share an order with one more project (an unassigned order adopts it as its home). */
+  addOrderToProject: (orderId: string, projectId: string) => void;
+  toggleTask: (id: string) => void;
+  deleteTask: (id: string) => void;
+
+  importData: (data: AppData) => void;
+  clearAll: () => void;
+  loadSample: (today?: DateString) => void;
+}
+
+export const COLLECTIONS = ['projects', 'distress', 'orders', 'tasks'] as const;
+export type CollectionName = typeof COLLECTIONS[number];
+
+type StampedSet = (
+  partial: Partial<PunchlistState> | ((s: PunchlistState) => Partial<PunchlistState>),
+) => void;
+
+/**
+ * Stamp `updatedAt` on every entity that is new or changed (by reference)
+ * in a store update. Sync applies remote data through `setState` directly,
+ * which bypasses this so remote timestamps are kept.
+ */
+export function stampChanged(prev: AppData, next: Partial<AppData>, now: number = Date.now()): Partial<AppData> {
+  const out: Partial<AppData> = { ...next };
+  COLLECTIONS.forEach((key) => {
+    const list = next[key] as { id: string; updatedAt?: number }[] | undefined;
+    if (!list) return;
+    const before = new Map((prev[key] as { id: string }[]).map((e) => [e.id, e]));
+    (out as Record<string, unknown>)[key] = list.map((e) => (before.get(e.id) === e ? e : { ...e, updatedAt: now }));
+  });
+  return out;
+}
+
+const stampedSet = (rawSet: (fn: (s: PunchlistState) => Partial<PunchlistState>) => void): StampedSet => (
+  (partial) => rawSet((s) => stampChanged(s, typeof partial === 'function' ? partial(s) : partial)));
+
+/** Remove tasks and strip their ids from every remaining task's blockers. */
+function removeTasks(tasks: Task[], ids: Set<string>): Task[] {
+  return tasks
+    .filter((t) => !ids.has(t.id))
+    .map((t) => (t.blockedByTaskIds.some((id) => ids.has(id))
+      ? { ...t, blockedByTaskIds: t.blockedByTaskIds.filter((id) => !ids.has(id)) }
+      : t));
+}
+
+const stripOrder = (tasks: Task[], orderId: string): Task[] => tasks.map((t) => (
+  t.blockedByOrderIds.includes(orderId)
+    ? { ...t, blockedByOrderIds: t.blockedByOrderIds.filter((id) => id !== orderId) }
+    : t));
+
+const patchById = <T extends { id: string }>(
+  list: T[],
+  id: string,
+  patch: Partial<Omit<NoInfer<T>, 'id'>>,
+): T[] => list.map((x) => (x.id === id ? ({ ...x, ...patch } as T) : x));
+
+export const usePunchlistStore = create<PunchlistState>()(
+  persist(
+    (rawSet, get) => ((set: StampedSet) => ({
+      ...emptyData(),
+      activeTags: [],
+
+      toggleTagFilter: (tag) => set((s) => ({
+        activeTags: s.activeTags.includes(tag)
+          ? s.activeTags.filter((t) => t !== tag)
+          : [...s.activeTags, tag],
+      })),
+      clearTagFilter: () => set({ activeTags: [] }),
+
+      addProject: ({ title, description = '', tags = [] }) => {
+        const project: Project = {
+          id: newId(),
+          title: title.trim(),
+          description,
+          sourceDistressId: null,
+          status: 'Active',
+          tags: normalizeTags(tags),
+          createdAt: Date.now(),
+        };
+        set((s) => ({ projects: [...s.projects, project] }));
+        return project.id;
+      },
+
+      updateProject: (id, patch) => set((s) => {
+        const project = s.projects.find((p) => p.id === id);
+        if (!project) return s;
+        const next = { ...patch, ...(patch.tags ? { tags: normalizeTags(patch.tags) } : {}) };
+        let { distress } = s;
+        if (patch.status && project.sourceDistressId) {
+          const target = patch.status === 'Completed' ? 'Resolved' : 'In Progress';
+          distress = distress.map((d) => {
+            if (d.id !== project.sourceDistressId) return d;
+            if (target === 'Resolved') return { ...d, status: 'Resolved' };
+            return d.status === 'Resolved' ? { ...d, status: 'In Progress' } : d;
+          });
+        }
+        return { projects: patchById(s.projects, id, next), distress };
+      }),
+
+      deleteProject: (id) => set((s) => {
+        const ownedTasks = new Set(s.tasks.filter((t) => t.projectId === id).map((t) => t.id));
+        // Orders used only by this project go with it; shared orders stay with the others.
+        const goneOrders = new Set<string>();
+        const orders: OrderItem[] = [];
+        s.orders.forEach((o) => {
+          const all = orderProjectIds(o);
+          if (!all.includes(id)) {
+            orders.push(o);
+            return;
+          }
+          const rest = all.filter((p) => p !== id);
+          if (rest.length === 0) goneOrders.add(o.id);
+          else orders.push({ ...o, projectId: rest[0], alsoUsedIn: rest.slice(1) });
+        });
+        return {
+          projects: s.projects.filter((p) => p.id !== id),
+          tasks: removeTasks(s.tasks, ownedTasks).map((t) => (
+            t.blockedByOrderIds.some((o) => goneOrders.has(o))
+              ? { ...t, blockedByOrderIds: t.blockedByOrderIds.filter((o) => !goneOrders.has(o)) }
+              : t)),
+          orders,
+          distress: s.distress.map((d) => (d.linkedProjectId === id
+            ? { ...d, linkedProjectId: null, status: d.status === 'Resolved' ? d.status : 'Logged' }
+            : d)),
+        };
+      }),
+
+      addDistress: ({
+        title, notes = '', distressLevel = 2, tags = [],
+      }) => {
+        const entry: DistressEntry = {
+          id: newId(),
+          title: title.trim(),
+          notes,
+          distressLevel,
+          tags: normalizeTags(tags),
+          linkedProjectId: null,
+          status: 'Logged',
+          createdAt: Date.now(),
+        };
+        set((s) => ({ distress: [...s.distress, entry] }));
+        return entry.id;
+      },
+
+      updateDistress: (id, patch) => set((s) => ({
+        distress: patchById(s.distress, id, patch.tags ? { ...patch, tags: normalizeTags(patch.tags) } : patch),
+      })),
+
+      deleteDistress: (id) => set((s) => ({
+        distress: s.distress.filter((d) => d.id !== id),
+        projects: s.projects.map((p) => (p.sourceDistressId === id ? { ...p, sourceDistressId: null } : p)),
+      })),
+
+      convertDistress: (distressId, setup = {}) => {
+        const entry = get().distress.find((d) => d.id === distressId);
+        if (!entry || entry.linkedProjectId) return null;
+        const { project, distress } = distressToProject(entry, {
+          title: setup.title, description: setup.description,
+        });
+
+        const orders: OrderItem[] = (setup.orders ?? [])
+          .filter((o) => o.name.trim())
+          .map((o) => ({
+            id: newId(),
+            projectId: project.id,
+            name: o.name.trim(),
+            store: o.store,
+            storeName: o.store === 'Other' ? o.storeName?.trim() || undefined : undefined,
+            status: 'Needed',
+            expectedDeliveryDate: null,
+            deliveredDate: null,
+            returnByDate: null,
+            tags: [],
+          }));
+
+        // Wizard rows may be blank/filtered, so index maps are by original position.
+        const rawOrders = setup.orders ?? [];
+        const orderIdByIndex = new Map<number, string>();
+        let oi = 0;
+        rawOrders.forEach((o, i) => {
+          if (o.name.trim()) { orderIdByIndex.set(i, orders[oi].id); oi += 1; }
+        });
+
+        const rawTasks = setup.tasks ?? [];
+        const taskIdByIndex = new Map<number, string>();
+        rawTasks.forEach((t, i) => { if (t.title.trim()) taskIdByIndex.set(i, newId()); });
+        const tasks: Task[] = [];
+        rawTasks.forEach((t, i) => {
+          const id = taskIdByIndex.get(i);
+          if (!id) return;
+          const blockedByTaskIds: string[] = [];
+          const blockedByOrderIds: string[] = [];
+          (t.waitsOn ?? []).forEach((ref) => {
+            const [kind, idx] = ref.split(':');
+            const n = Number(idx);
+            if (kind === 'o' && orderIdByIndex.has(n)) blockedByOrderIds.push(orderIdByIndex.get(n) as string);
+            // Only earlier tasks can be prerequisites, which also rules out cycles.
+            if (kind === 't' && n < i && taskIdByIndex.has(n)) blockedByTaskIds.push(taskIdByIndex.get(n) as string);
+          });
+          tasks.push({
+            id,
+            projectId: project.id,
+            title: t.title.trim(),
+            isReturnTask: false,
+            linkedOrderId: null,
+            effort: t.effort,
+            priority: t.priority,
+            blockedByTaskIds,
+            blockedByOrderIds,
+            completed: false,
+            tags: [],
+            sortOrder: nextSortOrder(),
+          });
+        });
+
+        set((s) => ({
+          projects: [...s.projects, project],
+          distress: s.distress.map((d) => (d.id === distressId ? distress : d)),
+          orders: [...s.orders, ...orders],
+          tasks: [...s.tasks, ...tasks],
+        }));
+        return project.id;
+      },
+
+      addOrder: ({
+        projectId, name, store = 'Other', storeName, alsoUsedIn = [], status = 'Needed', expectedDeliveryDate = null, trackingUrl, tags = [],
+      }) => {
+        const known = new Set(get().projects.map((p) => p.id));
+        if (projectId !== null && !known.has(projectId)) return null;
+        const order: OrderItem = {
+          id: newId(),
+          projectId,
+          name: name.trim(),
+          store,
+          storeName: store === 'Other' ? storeName?.trim() || undefined : undefined,
+          alsoUsedIn: projectId === null ? [] : alsoUsedIn.filter((p) => p !== projectId && known.has(p)),
+          status,
+          expectedDeliveryDate,
+          deliveredDate: status === 'Delivered' ? todayISO() : null,
+          returnByDate: null,
+          trackingUrl: trackingUrl || undefined,
+          tags: normalizeTags(tags),
+        };
+        set((s) => ({ orders: [...s.orders, order] }));
+        return order.id;
+      },
+
+      updateOrder: (id, patch) => set((s) => ({
+        orders: patchById(s.orders, id, patch.tags ? { ...patch, tags: normalizeTags(patch.tags) } : patch),
+      })),
+
+      setOrderStatus: (id, status, today = todayISO()) => {
+        const order = get().orders.find((o) => o.id === id);
+        if (!order || order.status === status) return;
+        if (status === 'Needs Return') {
+          get().flagForReturn(id, today);
+          return;
+        }
+        set((s) => ({
+          orders: patchById(s.orders, id, {
+            status,
+            deliveredDate: status === 'Delivered' ? today : null,
+            returnByDate: status === 'Returned' ? order.returnByDate : null,
+          }),
+        }));
+      },
+
+      deleteOrder: (id) => set((s) => {
+        const returnTasks = new Set(s.tasks.filter((t) => t.linkedOrderId === id).map((t) => t.id));
+        return {
+          orders: s.orders.filter((o) => o.id !== id),
+          tasks: stripOrder(removeTasks(s.tasks, returnTasks), id),
+        };
+      }),
+
+      flagForReturn: (orderId, today = todayISO(), returnByDate) => {
+        const { orders, tasks } = get();
+        const result = flagReturn({ orders, tasks }, orderId, today, { returnByDate });
+        if (!result) return null;
+        set({ orders: result.orders, tasks: result.tasks });
+        return result.returnTaskId;
+      },
+
+      orderReplacement: (orderId) => {
+        const { orders, tasks } = get();
+        const result = replaceOrder({ orders, tasks }, orderId);
+        if (!result) return null;
+        set({ orders: result.orders, tasks: result.tasks });
+        return result.replacementId;
+      },
+
+      addTask: ({
+        projectId, title, effort = 'S', priority = 'Medium', tags = [], blockedByTaskIds = [], blockedByOrderIds = [],
+      }) => {
+        if (projectId !== null && !get().projects.some((p) => p.id === projectId)) return null;
+        const task: Task = {
+          id: newId(),
+          projectId,
+          title: title.trim(),
+          isReturnTask: false,
+          linkedOrderId: null,
+          effort,
+          priority,
+          blockedByTaskIds,
+          blockedByOrderIds,
+          completed: false,
+          tags: normalizeTags(tags),
+          sortOrder: nextSortOrder(),
+        };
+        set((s) => ({ tasks: [...s.tasks, task] }));
+        return task.id;
+      },
+
+      updateTask: (id, patch) => {
+        const { tasks } = get();
+        if (patch.blockedByTaskIds
+          && patch.blockedByTaskIds.some((dep) => wouldCreateCycle(id, dep, tasks))) {
+          return false;
+        }
+        set((s) => ({
+          tasks: patchById(s.tasks, id, patch.tags ? { ...patch, tags: normalizeTags(patch.tags) } : patch),
+        }));
+        return true;
+      },
+
+      moveTask: (id, targetId) => {
+        const { tasks } = get();
+        const moving = tasks.find((t) => t.id === id);
+        if (!moving) return;
+        // Steps come from dependencies, so a task can only be reordered within its own step.
+        const levels = taskLevels(tasks.filter((t) => t.projectId === moving.projectId));
+        if (levels.get(id) !== levels.get(targetId)) return;
+        const changes = planMove(tasks, id, targetId);
+        if (changes.size === 0) return;
+        set((s) => ({
+          tasks: s.tasks.map((t) => (changes.has(t.id) ? { ...t, sortOrder: changes.get(t.id) } : t)),
+        }));
+      },
+
+      moveTaskBy: (id, delta) => {
+        const task = get().tasks.find((t) => t.id === id);
+        if (!task) return;
+        const inProject = get().tasks.filter((t) => t.projectId === task.projectId);
+        const levels = taskLevels(inProject);
+        const sameStep = sortByStep(inProject).filter((t) => levels.get(t.id) === levels.get(id));
+        const neighbor = sameStep[sameStep.findIndex((t) => t.id === id) + delta];
+        if (neighbor) get().moveTask(id, neighbor.id);
+      },
+
+      assignTask: (id, projectId) => {
+        const { tasks, projects } = get();
+        const task = tasks.find((t) => t.id === id);
+        if (!task || task.projectId === projectId) return;
+        if (projectId !== null && !projects.some((p) => p.id === projectId)) return;
+        set((s) => ({
+          tasks: s.tasks.map((t) => (t.id === id ? { ...t, projectId, sortOrder: nextSortOrder() } : t)),
+          orders: projectId === null ? s.orders : s.orders.map((o) => (
+            task.blockedByOrderIds.includes(o.id) && !orderInProject(o, projectId) ? { ...o, ...withProject(o, projectId) } : o)),
+        }));
+      },
+
+      addOrderToProject: (orderId, projectId) => {
+        if (!get().projects.some((p) => p.id === projectId)) return;
+        set((s) => ({
+          orders: s.orders.map((o) => (
+            o.id === orderId && !orderProjectIds(o).includes(projectId) ? { ...o, ...withProject(o, projectId) } : o)),
+        }));
+      },
+
+      toggleTask: (id) => set((s) => {
+        const tasks = s.tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t));
+        return { tasks, orders: closeReturnedOrder({ tasks, orders: s.orders }, id) };
+      }),
+
+      deleteTask: (id) => set((s) => ({ tasks: removeTasks(s.tasks, new Set([id])) })),
+
+      importData: (data) => set({
+        projects: data.projects, distress: data.distress, orders: data.orders, tasks: data.tasks,
+      }),
+
+      clearAll: () => set({ ...emptyData() }),
+
+      loadSample: (today = todayISO()) => {
+        const sample = buildSampleData(today);
+        set((s) => ({
+          projects: [...s.projects, ...sample.projects],
+          distress: [...s.distress, ...sample.distress],
+          orders: [...s.orders, ...sample.orders],
+          tasks: [...s.tasks, ...sample.tasks],
+        }));
+      },
+    }))(stampedSet(rawSet)),
+    {
+      name: 'punchlist:v1',
+      version: 1,
+      partialize: (s) => ({
+        projects: s.projects, distress: s.distress, orders: s.orders, tasks: s.tasks,
+      }),
+    },
+  ),
+);
+
+export const selectData = (s: AppData): AppData => ({
+  projects: s.projects, distress: s.distress, orders: s.orders, tasks: s.tasks,
+});
