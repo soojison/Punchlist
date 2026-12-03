@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
-  DateString, DistressEntry, DistressLevel, Effort, OrderItem, OrderStatus, Priority, Project,
+  ActivityEvent, Attributed, DateString, DistressEntry, DistressLevel, Effort, OrderItem, OrderStatus, Priority, Project,
   Store, Task,
 } from '../domain/types';
 import { wouldCreateCycle } from '../domain/engine/blocking';
@@ -14,6 +14,8 @@ import { nextSortOrder } from '../lib/sortOrder';
 import { todayISO } from '../lib/date';
 import { normalizeTags } from '../lib/tags';
 import { buildSampleData } from './sample';
+import { deriveEvents } from '../domain/activity';
+import { getActor, useSession } from '../sync/session';
 
 export interface AppData {
   projects: Project[];
@@ -64,6 +66,8 @@ export interface ConvertSetup {
 }
 
 interface PunchlistState extends AppData {
+  /** Who did what, appended automatically by every store change. */
+  activity: ActivityEvent[];
   activeTags: string[];
 
   toggleTagFilter: (tag: string) => void;
@@ -103,31 +107,71 @@ interface PunchlistState extends AppData {
   loadSample: (today?: DateString) => void;
 }
 
-export const COLLECTIONS = ['projects', 'distress', 'orders', 'tasks'] as const;
+export const ENTITY_COLLECTIONS = ['projects', 'distress', 'orders', 'tasks'] as const;
+export const COLLECTIONS = [...ENTITY_COLLECTIONS, 'activity'] as const;
 export type CollectionName = typeof COLLECTIONS[number];
+const MAX_ACTIVITY = 500;
 
 type StampedSet = (
   partial: Partial<PunchlistState> | ((s: PunchlistState) => Partial<PunchlistState>),
 ) => void;
 
 /**
- * Stamp `updatedAt` on every entity that is new or changed (by reference)
- * in a store update. Sync applies remote data through `setState` directly,
- * which bypasses this so remote timestamps are kept.
+ * Stamp `updatedAt` (and, when someone is signed in, who did it) on every
+ * entity that is new or changed (by reference) in a store update. Sync applies
+ * remote data through `setState` directly, which bypasses this so remote
+ * timestamps and authors are kept.
  */
-export function stampChanged(prev: AppData, next: Partial<AppData>, now: number = Date.now()): Partial<AppData> {
+export function stampChanged(
+  prev: AppData,
+  next: Partial<AppData>,
+  now: number = Date.now(),
+  actor: { uid: string } | null = null,
+): Partial<AppData> {
   const out: Partial<AppData> = { ...next };
-  COLLECTIONS.forEach((key) => {
-    const list = next[key] as { id: string; updatedAt?: number }[] | undefined;
+  ENTITY_COLLECTIONS.forEach((key) => {
+    const list = next[key] as (Attributed & { id: string; completed?: boolean; createdAt?: number })[] | undefined;
     if (!list) return;
     const before = new Map((prev[key] as { id: string }[]).map((e) => [e.id, e]));
-    (out as Record<string, unknown>)[key] = list.map((e) => (before.get(e.id) === e ? e : { ...e, updatedAt: now }));
+    (out as Record<string, unknown>)[key] = list.map((e) => {
+      const old = before.get(e.id) as (typeof e) | undefined;
+      if (old === e) return e;
+      const stamped = { ...e, updatedAt: now };
+      if (!actor) return stamped;
+      if (!old) {
+        stamped.createdBy = actor.uid;
+        if (key === 'tasks' || key === 'orders') stamped.createdAt = e.createdAt ?? now;
+      } else {
+        stamped.updatedBy = actor.uid;
+      }
+      if (key === 'tasks' && Boolean(old?.completed) !== Boolean(e.completed)) {
+        const task = stamped as unknown as Task;
+        if (e.completed) {
+          task.completedBy = actor.uid;
+          task.completedAt = now;
+        } else {
+          delete task.completedBy;
+          delete task.completedAt;
+        }
+      }
+      return stamped;
+    });
   });
   return out;
 }
 
 const stampedSet = (rawSet: (fn: (s: PunchlistState) => Partial<PunchlistState>) => void): StampedSet => (
-  (partial) => rawSet((s) => stampChanged(s, typeof partial === 'function' ? partial(s) : partial)));
+  (partial) => rawSet((s) => {
+    const change = typeof partial === 'function' ? partial(s) : partial;
+    const now = Date.now();
+    const actor = getActor();
+    const stamped = stampChanged(s, change, now, actor);
+    // Writing `activity` directly (clear all) is a reset, not something to log.
+    if ('activity' in change) return stamped;
+    const events = deriveEvents(s, stamped, actor, now, useSession.getState().people);
+    if (events.length === 0) return stamped;
+    return { ...stamped, activity: [...s.activity, ...events].slice(-MAX_ACTIVITY) };
+  }));
 
 /** Remove tasks and strip their ids from every remaining task's blockers. */
 function removeTasks(tasks: Task[], ids: Set<string>): Task[] {
@@ -153,6 +197,7 @@ export const usePunchlistStore = create<PunchlistState>()(
   persist(
     (rawSet, get) => ((set: StampedSet) => ({
       ...emptyData(),
+      activity: [],
       activeTags: [],
 
       toggleTagFilter: (tag) => set((s) => ({
@@ -473,7 +518,7 @@ export const usePunchlistStore = create<PunchlistState>()(
         projects: data.projects, distress: data.distress, orders: data.orders, tasks: data.tasks,
       }),
 
-      clearAll: () => set({ ...emptyData() }),
+      clearAll: () => set({ ...emptyData(), activity: [] }),
 
       loadSample: (today = todayISO()) => {
         const sample = buildSampleData(today);
@@ -489,7 +534,7 @@ export const usePunchlistStore = create<PunchlistState>()(
       name: 'punchlist:v1',
       version: 1,
       partialize: (s) => ({
-        projects: s.projects, distress: s.distress, orders: s.orders, tasks: s.tasks,
+        projects: s.projects, distress: s.distress, orders: s.orders, tasks: s.tasks, activity: s.activity,
       }),
     },
   ),

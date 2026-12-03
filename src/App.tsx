@@ -9,15 +9,17 @@ import ActionQueue from './views/ActionQueue';
 import OrdersView from './views/OrdersView';
 import DistressLog from './views/DistressLog';
 import ProjectMap from './views/ProjectMap';
+import ActivityView from './views/ActivityView';
 import { btnPrimary } from './components/ui';
 
-type ViewKey = 'queue' | 'orders' | 'distress' | 'projects';
+type ViewKey = 'queue' | 'orders' | 'distress' | 'projects' | 'activity';
 
 const NAV: { key: ViewKey; label: string }[] = [
   { key: 'queue', label: 'Do right now' },
   { key: 'orders', label: 'Stuff I ordered' },
   { key: 'distress', label: "What's bugging me" },
   { key: 'projects', label: 'Projects' },
+  { key: 'activity', label: 'Activity' },
 ];
 
 export default function App() {
@@ -76,6 +78,7 @@ export default function App() {
         {view === 'queue' && <ActionQueue />}
         {view === 'orders' && <OrdersView />}
         {view === 'distress' && <DistressLog onOpenProject={openProject} />}
+        {view === 'activity' && <ActivityView />}
         {view === 'projects' && <ProjectMap projectId={projectId} onSelect={setProjectId} />}
       </main>
 

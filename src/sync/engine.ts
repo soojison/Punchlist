@@ -6,6 +6,7 @@ import { COLLECTIONS, usePunchlistStore, type CollectionName } from '../store/us
 import { applyRemote, diffLocal, type Entity } from './reconcile';
 
 export type SyncStatus = 'off' | 'connecting' | 'syncing' | 'synced' | 'error';
+const DEFAULT_WORKSPACE = 'home';
 
 interface SyncUiState {
   status: SyncStatus;
@@ -20,11 +21,11 @@ export const useSyncStatus = create<SyncUiState>((set) => ({
 }));
 
 /**
- * Mirror the store to Firestore under users/{uid}/{collection}/{id}.
+ * Mirror the store to Firestore under workspaces/{wid}/{collection}/{id}.
  * Local storage stays the source of truth for the UI; this merges per record,
  * last write wins. Returns a stop function.
  */
-export function startSync(uid: string, db: Firestore): () => void {
+export function startSync(db: Firestore, wid: string = DEFAULT_WORKSPACE): () => void {
   const { setStatus } = useSyncStatus.getState();
   const synced = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map<string, number>()])) as Record<CollectionName, Map<string, number>>;
   const inflight = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map<string, number>()])) as Record<CollectionName, Map<string, number>>;
@@ -45,11 +46,11 @@ export function startSync(uid: string, db: Firestore): () => void {
       const { upserts, deletes } = diffLocal(state[name] as Entity[], synced[name], inflight[name], inflightDeletes[name]);
       upserts.forEach((item) => {
         inflight[name].set(item.id, item.updatedAt ?? 0);
-        writes.push(setDoc(doc(db, 'users', uid, name, item.id), item));
+        writes.push(setDoc(doc(db, 'workspaces', wid, name, item.id), item));
       });
       deletes.forEach((id) => {
         inflightDeletes[name].add(id);
-        writes.push(deleteDoc(doc(db, 'users', uid, name, id)));
+        writes.push(deleteDoc(doc(db, 'workspaces', wid, name, id)));
       });
     });
     if (writes.length === 0) return;
@@ -58,7 +59,7 @@ export function startSync(uid: string, db: Firestore): () => void {
   };
 
   const unsubscribes = COLLECTIONS.map((name) => onSnapshot(
-    collection(db, 'users', uid, name),
+    collection(db, 'workspaces', wid, name),
     (snap) => {
       if (stopped) return;
       const remote = snap.docs.map((d) => d.data() as Entity);

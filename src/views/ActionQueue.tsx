@@ -12,6 +12,15 @@ import {
 } from '../components/Badges';
 import { btnSecondary, card } from '../components/ui';
 import { openOnClick, useDrawerStore } from '../drawer/useDrawerStore';
+import { AssigneeChip } from '../components/people';
+import { useSession } from '../sync/session';
+
+type Who = 'everyone' | 'mine' | 'unassigned';
+const WHO: { key: Who; label: string }[] = [
+  { key: 'everyone', label: 'Everyone' },
+  { key: 'mine', label: 'Mine' },
+  { key: 'unassigned', label: 'Unassigned' },
+];
 
 export default function ActionQueue() {
   const projects = usePunchlistStore((s) => s.projects);
@@ -23,13 +32,21 @@ export default function ActionQueue() {
   const loadSample = usePunchlistStore((s) => s.loadSample);
 
   const [toast, setToast] = useState('');
+  const [who, setWho] = useState<Who>('everyone');
+  const me = useSession((s) => s.me);
+  const hasPeople = useSession((s) => s.people.length > 0);
   const [highlight, setHighlight] = useState<string | null>(null);
   const today = todayISO();
 
   const data = useMemo(() => ({
     projects, distress, orders, tasks,
   }), [projects, distress, orders, tasks]);
-  const queue = useMemo(() => getActionQueue(data, activeTags, today), [data, activeTags, today]);
+  const fullQueue = useMemo(() => getActionQueue(data, activeTags, today), [data, activeTags, today]);
+  const queue = useMemo(() => fullQueue.filter(({ task }) => {
+    if (who === 'mine') return Boolean(me) && task.assigneeId === me?.uid;
+    if (who === 'unassigned') return !task.assigneeId;
+    return true;
+  }), [fullQueue, who, me]);
   const alerts = useMemo(() => getAlerts(data, activeTags, today), [data, activeTags, today]);
 
   useEffect(() => {
@@ -97,6 +114,21 @@ export default function ActionQueue() {
         </div>
       )}
 
+      {hasPeople && (
+        <div role="group" aria-label="Whose tasks" className="flex gap-1">
+          {WHO.map((w) => (
+            <button
+              key={w.key}
+              type="button"
+              aria-pressed={who === w.key}
+              onClick={() => setWho(w.key)}
+              className={`rounded-full px-3 py-1 text-sm ${who === w.key ? 'bg-amber-100 font-medium text-amber-900' : 'text-stone-700 hover:bg-stone-100'}`}
+            >
+              {w.label}
+            </button>
+          ))}
+        </div>
+      )}
       {toast && (
         <p role="status" className="flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-900 ring-1 ring-green-200">
           <Unlock size={14} aria-hidden />
@@ -110,6 +142,7 @@ export default function ActionQueue() {
             {tasks.length === 0
               ? 'Nothing here yet. Log what is bugging you, turn it into a project, and add steps.'
               : 'No ready tasks. Everything is either done or waiting on a delivery or a prerequisite.'}
+            {who !== 'everyone' && fullQueue.length > 0 && ' Try the Everyone filter.'}
           </p>
           {tasks.length === 0 && projects.length === 0 && (
             <button type="button" className={`${btnSecondary} mt-3`} onClick={() => loadSample()}>Load sample data</button>
@@ -140,6 +173,7 @@ export default function ActionQueue() {
                   {d && <DistressBadge level={d.distressLevel} />}
                   <EffortPill effort={task.effort} />
                   <PriorityBadge priority={task.priority} />
+                  <AssigneeChip uid={task.assigneeId} />
                   {task.isReturnTask && <span className="text-xs font-medium text-red-700">Return</span>}
                   {unlocks > 0 && (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-green-800">

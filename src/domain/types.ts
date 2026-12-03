@@ -33,12 +33,46 @@ export interface Subtask {
   done: boolean;
 }
 
+/** Who touched a record. Values are user ids (see `Person`); absent for data made while signed out. */
+export interface Attributed {
+  createdBy?: string;
+  updatedBy?: string;
+}
+
+/** A member of the shared workspace. */
+export interface Person {
+  uid: string;
+  name: string;
+  email?: string;
+}
+
+export type ActivityKind = 'created' | 'deleted' | 'completed' | 'reopened' | 'status' | 'assigned';
+export type EntityType = 'task' | 'order' | 'project' | 'distress';
+
+/** One line of the activity log, written automatically whenever a record changes. */
+export interface ActivityEvent {
+  id: string;
+  /** ms timestamp. */
+  at: number;
+  /** User id of whoever did it; null when signed out. */
+  by: string | null;
+  /** Name at the time, so the log still reads well if the member list changes. */
+  byName: string | null;
+  kind: ActivityKind;
+  entityType: EntityType;
+  entityId: string;
+  entityTitle: string;
+  /** New status, or the assignee's name for `assigned`. */
+  detail?: string;
+  updatedAt?: number;
+}
+
 /*
  * `updatedAt` (ms) is stamped by the store on every change and drives cloud
  * sync (last write wins). Fields added after v1 are optional so older saved
  * data keeps loading; read them with `?? ''` / `?? []`.
  */
-export interface Project {
+export interface Project extends Attributed {
   id: string;
   title: string;
   description: string;
@@ -52,7 +86,7 @@ export interface Project {
   referenceLinks?: ReferenceLink[];
 }
 
-export interface DistressEntry {
+export interface DistressEntry extends Attributed {
   id: string;
   title: string;
   notes: string;
@@ -64,7 +98,7 @@ export interface DistressEntry {
   updatedAt?: number;
 }
 
-export interface OrderItem {
+export interface OrderItem extends Attributed {
   id: string;
   /**
    * Project the order was placed for, or null while it is not in a project
@@ -84,6 +118,9 @@ export interface OrderItem {
   trackingUrl?: string;
   tags: string[];
   updatedAt?: number;
+  createdAt?: number;
+  /** User id of whoever is responsible for buying/returning it. */
+  assigneeId?: string | null;
   /** Model numbers, finish, quantity, return condition. */
   notes?: string;
   orderNumber?: string;
@@ -91,7 +128,7 @@ export interface OrderItem {
   returnInstructions?: string;
 }
 
-export interface Task {
+export interface Task extends Attributed {
   id: string;
   projectId: string | null;
   title: string;
@@ -102,8 +139,13 @@ export interface Task {
   blockedByTaskIds: string[];
   blockedByOrderIds: string[];
   completed: boolean;
+  completedBy?: string;
+  completedAt?: number;
+  /** User id of whoever is responsible for it; absent = unassigned. */
+  assigneeId?: string | null;
   tags: string[];
   updatedAt?: number;
+  createdAt?: number;
   /** Position within the project (lower first); set when created or moved by the user. */
   sortOrder?: number;
   /** Markdown instructions. */

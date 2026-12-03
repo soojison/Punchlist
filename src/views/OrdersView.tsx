@@ -1,3 +1,4 @@
+import { AssigneeChip } from '../components/people';
 import { useMemo } from 'react';
 import { Trash2 } from 'lucide-react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
@@ -34,6 +35,7 @@ function OrderCard({ data, today }: { data: OrderCardData; today: string }) {
         <StoreBadge store={order.store} storeName={order.storeName} />
         <OrderStatusBadge status={order.status} />
         <span className="text-sm text-stone-500">{orderProjects.map((p) => p.title).join(' · ')}</span>
+        <AssigneeChip uid={order.assigneeId} />
         <button type="button" aria-label={`Delete ${order.name}`} onClick={() => deleteOrderWithConfirm(order.id)} className="ml-auto p-1 text-stone-400 hover:text-red-700">
           <Trash2 size={16} aria-hidden />
         </button>

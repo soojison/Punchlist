@@ -10,6 +10,7 @@ import { EFFORTS, PRIORITIES } from '../components/forms';
 import { BlockerPill } from '../components/Badges';
 import { inputCls, btnSecondary } from '../components/ui';
 import Combobox from '../components/Combobox';
+import { ActivityList, AssigneePicker, Attribution } from '../components/people';
 import DetailHeader from './DetailHeader';
 import {
   LinksEditor, NotesEditor, Prop, Section, TagEditor, TextField, saved,
@@ -118,6 +119,8 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
           />
         </div>
 
+        <Attribution createdBy={task.createdBy} createdAt={task.createdAt} completedBy={task.completedBy} completedAt={task.completedAt} />
+        <AssigneePicker value={task.assigneeId} onChange={(assigneeId) => patch({ assigneeId })} />
         <div className="grid grid-cols-2 gap-3">
           <Prop label="Effort">
             <select className={inputCls} value={task.effort} onChange={(e) => patch({ effort: e.target.value as Effort })}>
@@ -211,6 +214,9 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
 
         <Section title="Links">
           <LinksEditor links={task.referenceLinks ?? []} onChange={(referenceLinks) => patch({ referenceLinks })} />
+        </Section>
+        <Section title="Activity">
+          <ActivityList entityId={id} />
         </Section>
       </div>
     </>

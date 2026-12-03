@@ -9,6 +9,7 @@ import { safeUrl } from '../lib/links';
 import { STORES } from '../components/forms';
 import { inputCls, btnSecondary } from '../components/ui';
 import Combobox from '../components/Combobox';
+import { ActivityList, AssigneePicker, Attribution } from '../components/people';
 import DetailHeader, { type HeaderAction } from './DetailHeader';
 import {
   NotesEditor, Prop, Section, TagEditor, TextField, saved,
@@ -100,6 +101,8 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
           className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-stone-300 focus:border-amber-600 focus:outline-none"
         />
 
+        <Attribution createdBy={order.createdBy} createdAt={order.createdAt} />
+        <AssigneePicker value={order.assigneeId} onChange={(assigneeId) => patch({ assigneeId })} />
         <div className="grid grid-cols-2 gap-3">
           <Prop label="Store">
             <select className={inputCls} value={order.store} onChange={(e) => patch({ store: e.target.value as Store })}>
@@ -228,6 +231,9 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
 
         <Section title="Notes">
           <NotesEditor value={order.notes ?? ''} onSave={(v) => updateOrder(id, { notes: v })} />
+        </Section>
+        <Section title="Activity">
+          <ActivityList entityId={id} />
         </Section>
       </div>
     </>
