@@ -11,6 +11,10 @@ export const DISTRESS_BOOST: Record<DistressLevel, number> = { 3: 25, 2: 15, 1: 
 export const QUICK_WIN_BONUS: Record<Effort, number> = {
   XS: 12, S: 8, M: 3, L: 0,
 };
+/** Rough time per effort size, used to rank quick wins. */
+export const EFFORT_MINUTES: Record<Effort, number> = {
+  XS: 15, S: 60, M: 240, L: 480,
+};
 export const BOTTLENECK_POINTS = 8;
 export const RETURN_BASE = 15;
 export const RETURN_URGENT = 35;

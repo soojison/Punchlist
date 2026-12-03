@@ -1,0 +1,82 @@
+import {
+  act, fireEvent, render, screen, within,
+} from '@testing-library/react';
+import App from '../App';
+import { useToast } from '../components/toast';
+import { emptyData, usePunchlistStore } from '../store/usePunchlistStore';
+
+const s = () => usePunchlistStore.getState();
+
+beforeEach(() => {
+  localStorage.clear();
+  usePunchlistStore.setState({ ...emptyData(), activity: [], activeTags: [] });
+  useToast.setState({ toast: null });
+});
+
+const open = () => {
+  const pid = s().addProject({ title: 'Seal window' });
+  const sealant = s().addOrder({ projectId: pid, name: 'Sealant', status: 'Ordered' })!;
+  s().updateOrder(sealant, { expectedDeliveryDate: '2026-12-10' });
+  const a = s().addTask({ projectId: pid, title: 'Buy tape' })!;
+  s().addTask({ projectId: pid, title: 'Apply sealant', blockedByOrderIds: [sealant], blockedByTaskIds: [a] });
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
+  return { pid, sealant, a };
+};
+
+describe('project board (prototype look)', () => {
+  it('shows each part with its status and ETA, and moves it along with the same stepper as the Orders page', () => {
+    const { sealant } = open();
+    expect(screen.getByText('Ordered · ETA 2026-12-10')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Deliver' })).not.toBeInTheDocument();
+    const stepper = within(screen.getByRole('group', { name: 'Status of Sealant' }));
+    expect(stepper.getByRole('button', { name: 'Ordered' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(stepper.getByRole('button', { name: 'Shipped' }));
+    expect(s().orders.find((o) => o.id === sealant)!.status).toBe('Shipped');
+    fireEvent.click(stepper.getByRole('button', { name: 'Delivered' }));
+    expect(s().orders.find((o) => o.id === sealant)!.status).toBe('Delivered');
+    expect(stepper.getByRole('button', { name: 'Delivered' })).toHaveAttribute('aria-pressed', 'true');
+    // The step still waits on Buy tape, so the delivery unlocks nothing yet.
+    expect(screen.getByRole('status')).toHaveTextContent('Marked as Delivered');
+  });
+
+  it('does not open the drawer when a stepper button is used, and hides it for returned items', () => {
+    const { sealant } = open();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Status of Sealant' })).getByRole('button', { name: 'Needed' }));
+    expect(screen.queryByRole('dialog', { name: /details/ })).not.toBeInTheDocument();
+    act(() => s().setOrderStatus(sealant, 'Returned'));
+    expect(screen.queryByRole('group', { name: 'Status of Sealant' })).not.toBeInTheDocument();
+  });
+
+  it('labels each step Ready, Blocked or Done and lists what it requires', () => {
+    const { a } = open();
+    const rows = screen.getAllByRole('listitem').filter((li) => li.getAttribute('draggable') === 'true');
+    const buy = rows.find((li) => within(li).queryByText('Buy tape'))!;
+    const apply = rows.find((li) => within(li).queryByText('Apply sealant'))!;
+    expect(within(buy).getByText('Ready')).toBeInTheDocument();
+    expect(within(apply).getByText('Blocked')).toBeInTheDocument();
+    expect(within(apply).getByText('Blocked')).toHaveClass('bg-red-100', 'text-red-800');
+    expect(within(buy).getByText('Ready')).not.toHaveClass('bg-red-100');
+    expect(within(apply).getByText('Requires:')).toBeInTheDocument();
+    expect(within(buy).queryByText('Requires:')).not.toBeInTheDocument();
+    fireEvent.click(within(buy).getByLabelText('Complete Buy tape'));
+    expect(within(buy).getByText('Done')).toBeInTheDocument();
+    expect(s().tasks.find((t) => t.id === a)!.completed).toBe(true);
+  });
+
+  it('says so when a project has no parts or steps', () => {
+    s().addProject({ title: 'Empty' });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
+    expect(screen.getByText('No physical parts required.')).toBeInTheDocument();
+    expect(screen.getByText('No tasks yet.')).toBeInTheDocument();
+  });
+});
+
+describe('header', () => {
+  it('has no tagline chip next to the app name', () => {
+    render(<App />);
+    expect(screen.queryByText('Home Projects & Orders')).not.toBeInTheDocument();
+    expect(screen.getByText('Punchlist')).toBeInTheDocument();
+  });
+});

@@ -12,9 +12,9 @@ import { btnSecondary, inputCls } from '../components/ui';
 
 export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <section className="space-y-2 border-t border-stone-200 pt-4">
+    <section className="space-y-2 border-t border-slate-200 pt-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">{title}</h3>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
         {aside}
       </div>
       {children}
@@ -25,7 +25,7 @@ export function Section({ title, children, aside }: { title: string; children: R
 export function Prop({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-stone-500">{label}</span>
+      <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">{label}</span>
       {children}
     </label>
   );
@@ -81,7 +81,7 @@ export function NotesEditor({ value, onSave, label = 'Notes' }: { value: string;
             role="tab"
             aria-selected={mode === m}
             onClick={() => { if (m === 'preview') f.onBlur(); setMode(m); }}
-            className={`rounded px-2 py-0.5 ${mode === m ? 'bg-stone-200 font-medium' : 'text-stone-600 hover:bg-stone-100'}`}
+            className={`rounded px-2 py-0.5 ${mode === m ? 'bg-slate-200 font-medium' : 'text-slate-600 hover:bg-slate-100'}`}
           >
             {m === 'edit' ? 'Edit' : 'Preview'}
           </button>
@@ -120,7 +120,7 @@ export function NotesEditor({ value, onSave, label = 'Notes' }: { value: string;
             >
               {f.value}
             </Markdown>
-          ) : <p className="text-stone-500">Nothing here yet.</p>}
+          ) : <p className="text-slate-500">Nothing here yet.</p>}
         </div>
       )}
     </div>
@@ -151,9 +151,9 @@ export function LinksEditor({ links, onChange }: { links: ReferenceLink[]; onCha
         {links.map((l, i) => (
           // eslint-disable-next-line react/no-array-index-key
           <li key={`${l.url}-${i}`} className="flex items-center gap-2 text-sm">
-            <ExternalLink size={14} aria-hidden className="shrink-0 text-stone-500" />
+            <ExternalLink size={14} aria-hidden className="shrink-0 text-slate-500" />
             <a href={safeUrl(l.url) ?? undefined} target="_blank" rel="noreferrer noopener" className="truncate text-sky-700 underline">{l.label}</a>
-            <button type="button" aria-label={`Remove link ${l.label}`} onClick={() => onChange(links.filter((_, idx) => idx !== i))} className="ml-auto p-1 text-stone-400 hover:text-red-700">
+            <button type="button" aria-label={`Remove link ${l.label}`} onClick={() => onChange(links.filter((_, idx) => idx !== i))} className="ml-auto p-1 text-slate-400 hover:text-red-700">
               <X size={14} aria-hidden />
             </button>
           </li>
@@ -183,7 +183,7 @@ export function TagEditor({ tags, onChange }: { tags: string[]; onChange: (t: st
   return (
     <div className="flex flex-wrap items-center gap-1">
       {tags.map((t) => (
-        <span key={t} className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-700">
+        <span key={t} className="inline-flex items-center gap-1 rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
           {t}
           <button type="button" aria-label={`Remove tag ${t}`} onClick={() => onChange(tags.filter((x) => x !== t))}>
             <X size={12} aria-hidden />

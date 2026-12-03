@@ -89,7 +89,7 @@ export default function ConvertWizard({ entry, onClose, onDone }: Props) {
               {o.store === 'Other' && (
                 <input aria-label={`Order ${i + 1} store name`} className={`${inputCls} max-w-[9rem]`} value={o.storeName ?? ''} onChange={(e) => patchOrder(i, { storeName: e.target.value })} placeholder="Store name" />
               )}
-              <button type="button" aria-label={`Remove order ${i + 1}`} onClick={() => removeOrder(i)} className="p-1 text-stone-500 hover:text-red-700"><Trash2 size={16} aria-hidden /></button>
+              <button type="button" aria-label={`Remove order ${i + 1}`} onClick={() => removeOrder(i)} className="p-1 text-slate-500 hover:text-red-700"><Trash2 size={16} aria-hidden /></button>
             </div>
           ))}
           <button type="button" className={btnSecondary} onClick={() => setOrders((r) => [...r, { name: '', store: 'Amazon' }])}>
@@ -102,7 +102,7 @@ export default function ConvertWizard({ entry, onClose, onDone }: Props) {
           <h3 className="text-sm font-semibold">Step-by-step tasks</h3>
           {tasks.map((t, i) => (
             // eslint-disable-next-line react/no-array-index-key
-            <div key={i} className="space-y-1 rounded-md border border-stone-200 p-2">
+            <div key={i} className="space-y-1 rounded-md border border-slate-200 p-2">
               <div className="flex gap-2">
                 <input aria-label={`Task ${i + 1} title`} className={inputCls} value={t.title} onChange={(e) => patchTask(i, { title: e.target.value })} placeholder={`Step ${i + 1}`} />
                 <select aria-label={`Task ${i + 1} effort`} className={`${inputCls} max-w-[4.5rem]`} value={t.effort} onChange={(e) => patchTask(i, { effort: e.target.value as Effort })}>
@@ -111,10 +111,10 @@ export default function ConvertWizard({ entry, onClose, onDone }: Props) {
                 <select aria-label={`Task ${i + 1} priority`} className={`${inputCls} max-w-[6.5rem]`} value={t.priority} onChange={(e) => patchTask(i, { priority: e.target.value as Priority })}>
                   {PRIORITIES.map((x) => <option key={x}>{x}</option>)}
                 </select>
-                <button type="button" aria-label={`Remove task ${i + 1}`} onClick={() => removeTask(i)} className="p-1 text-stone-500 hover:text-red-700"><Trash2 size={16} aria-hidden /></button>
+                <button type="button" aria-label={`Remove task ${i + 1}`} onClick={() => removeTask(i)} className="p-1 text-slate-500 hover:text-red-700"><Trash2 size={16} aria-hidden /></button>
               </div>
               {(i > 0 || orders.length > 0) && (
-                <div className="flex flex-wrap gap-x-3 text-xs text-stone-700">
+                <div className="flex flex-wrap gap-x-3 text-xs text-slate-700">
                   <span className="font-medium">Waits on:</span>
                   {orders.map((o, oi) => (
                     // eslint-disable-next-line react/no-array-index-key

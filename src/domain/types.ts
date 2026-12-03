@@ -14,6 +14,7 @@ export type Store =
   | 'Home Depot'
   | 'IKEA'
   | 'Target'
+  | 'Wayfair'
   | 'Local Hardware'
   | 'Other';
 export type Effort = 'XS' | 'S' | 'M' | 'L';

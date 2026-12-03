@@ -2,44 +2,37 @@ import type {
   DistressLevel, Effort, OrderStatus, Priority, Store,
 } from '../domain/types';
 import { storeLabel } from '../domain/orders';
+import Badge, { type BadgeTone } from './Badge';
 
-const base = 'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap';
-
-const STORE_STYLE: Record<Store, string> = {
-  Amazon: 'bg-amber-100 text-amber-900',
-  "Lowe's": 'bg-blue-100 text-blue-900',
-  'Home Depot': 'bg-orange-100 text-orange-900',
-  IKEA: 'bg-yellow-100 text-sky-900',
-  Target: 'bg-red-100 text-red-900',
-  'Local Hardware': 'bg-green-100 text-green-900',
-  Other: 'bg-stone-200 text-stone-800',
+const STORE_TONE: Record<Store, BadgeTone> = {
+  Amazon: 'amber',
+  "Lowe's": 'blue',
+  'Home Depot': 'orange',
+  IKEA: 'yellow',
+  Target: 'red',
+  Wayfair: 'purple',
+  'Local Hardware': 'emerald',
+  Other: 'slate',
 };
-
 export function StoreBadge({ store, storeName }: { store: Store; storeName?: string }) {
-  return <span className={`${base} ${STORE_STYLE[store]}`}>{storeLabel({ store, storeName })}</span>;
+  return <Badge tone={STORE_TONE[store]}>{storeLabel({ store, storeName })}</Badge>;
 }
 
 const EFFORT_LABEL: Record<Effort, string> = {
   XS: 'XS · 15m', S: 'S · 1h', M: 'M · half-day', L: 'L · full-day+',
 };
-
+const EFFORT_TONE: Record<Effort, BadgeTone> = {
+  XS: 'emerald', S: 'sky', M: 'amber', L: 'purple',
+};
 export function EffortPill({ effort }: { effort: Effort }) {
-  return (
-    <span className={`${base} bg-stone-100 text-stone-700 ring-1 ring-stone-300`} title="Effort">
-      {EFFORT_LABEL[effort]}
-    </span>
-  );
+  return <Badge tone={EFFORT_TONE[effort]} title="Effort">{EFFORT_LABEL[effort]}</Badge>;
 }
 
-const PRIORITY_STYLE: Record<Priority, string> = {
-  Critical: 'bg-red-600 text-white',
-  High: 'bg-orange-500 text-white',
-  Medium: 'bg-sky-100 text-sky-900',
-  Low: 'bg-stone-100 text-stone-700',
+const PRIORITY_TONE: Record<Priority, BadgeTone> = {
+  Critical: 'red', High: 'orange', Medium: 'blue', Low: 'slate',
 };
-
 export function PriorityBadge({ priority }: { priority: Priority }) {
-  return <span className={`${base} ${PRIORITY_STYLE[priority]}`}>{priority}</span>;
+  return <Badge tone={PRIORITY_TONE[priority]} variant={priority === 'Critical' ? 'primary' : 'secondary'}>{priority}</Badge>;
 }
 
 export const DISTRESS_LABEL: Record<DistressLevel, string> = {
@@ -47,41 +40,50 @@ export const DISTRESS_LABEL: Record<DistressLevel, string> = {
   2: 'Daily Friction',
   3: 'Driving Me Crazy',
 };
-
-const DISTRESS_STYLE: Record<DistressLevel, string> = {
-  1: 'bg-yellow-100 text-yellow-900',
-  2: 'bg-orange-100 text-orange-900',
-  3: 'bg-red-100 text-red-900',
-};
-
+const DISTRESS_TONE: Record<DistressLevel, BadgeTone> = { 1: 'amber', 2: 'orange', 3: 'red' };
 export function DistressBadge({ level }: { level: DistressLevel }) {
-  return <span className={`${base} ${DISTRESS_STYLE[level]}`}>{DISTRESS_LABEL[level]}</span>;
+  return <Badge tone={DISTRESS_TONE[level]}>{DISTRESS_LABEL[level]}</Badge>;
 }
 
-const STATUS_STYLE: Record<OrderStatus, string> = {
-  Needed: 'bg-stone-200 text-stone-800',
-  Ordered: 'bg-sky-100 text-sky-900',
-  Shipped: 'bg-indigo-100 text-indigo-900',
-  Delivered: 'bg-green-100 text-green-900',
-  'Needs Return': 'bg-red-100 text-red-900',
-  Returned: 'bg-stone-100 text-stone-600',
+const STATUS_TONE: Record<OrderStatus, BadgeTone> = {
+  Needed: 'slate',
+  Ordered: 'amber',
+  Shipped: 'sky',
+  Delivered: 'emerald',
+  'Needs Return': 'red',
+  Returned: 'slate',
 };
-
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {
-  return <span className={`${base} ${STATUS_STYLE[status]}`}>{status}</span>;
+  return <Badge tone={STATUS_TONE[status]} variant={status === 'Delivered' ? 'primary' : 'secondary'}>{status}</Badge>;
 }
 
 export function TagChip({ tag }: { tag: string }) {
-  return <span className="text-xs text-stone-500">{tag}</span>;
+  return <span className="text-xs text-slate-500">{tag}</span>;
 }
 
 export function BlockerPill({ text, met }: { text: string; met: boolean }) {
   return (
-    <span
-      className={`${base} ${met ? 'bg-green-50 text-green-800 ring-1 ring-green-200' : 'bg-amber-50 text-amber-900 ring-1 ring-amber-300'}`}
-    >
+    <Badge tone={met ? 'emerald' : 'amber'}>
       {met ? '✓ ' : '⏳ '}
       {text}
-    </span>
+    </Badge>
+  );
+}
+
+/**
+ * Compact requirement on the project board: 📦 for a part that must arrive,
+ * 📋 for a step that must be done first (✅ once it is). The full wording stays available to screen readers.
+ */
+export function RequirePill({
+  kind, short, full, met,
+}: { kind: 'task' | 'order'; short: string; full: string; met: boolean }) {
+  let tone: BadgeTone = 'slate';
+  if (met) tone = 'emerald';
+  else if (kind === 'order') tone = 'amber';
+  return (
+    <Badge tone={tone} title={full}>
+      <span aria-hidden>{`${kind === 'order' ? '📦' : (met ? '✅' : '📋')} ${short}`}</span>
+      <span className="sr-only">{full}</span>
+    </Badge>
   );
 }

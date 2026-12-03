@@ -81,6 +81,12 @@ interface PunchlistState extends AppData {
   updateDistress: (id: string, patch: Partial<Omit<DistressEntry, 'id'>>) => void;
   deleteDistress: (id: string) => void;
   convertDistress: (distressId: string, setup?: ConvertSetup) => string | null;
+  /**
+   * Attach a pain point to a project that already exists (or detach it with `null`).
+   * A project solves at most one pain point, so a project that already has a
+   * different one is left alone. Returns whether anything changed.
+   */
+  linkDistress: (distressId: string, projectId: string | null) => boolean;
 
   addOrder: (input: NewOrderInput) => string | null;
   updateOrder: (id: string, patch: Partial<Omit<OrderItem, 'id'>>) => void;
@@ -290,6 +296,32 @@ export const usePunchlistStore = create<PunchlistState>()(
         distress: s.distress.filter((d) => d.id !== id),
         projects: s.projects.map((p) => (p.sourceDistressId === id ? { ...p, sourceDistressId: null } : p)),
       })),
+
+      linkDistress: (distressId, projectId) => {
+        const { distress, projects } = get();
+        const entry = distress.find((d) => d.id === distressId);
+        if (!entry) return false;
+        if (projectId !== null) {
+          const target = projects.find((p) => p.id === projectId);
+          if (!target) return false;
+          if (target.sourceDistressId && target.sourceDistressId !== distressId) return false;
+          if (entry.linkedProjectId === projectId && target.sourceDistressId === distressId) return false;
+        } else if (!entry.linkedProjectId && !projects.some((p) => p.sourceDistressId === distressId)) {
+          return false;
+        }
+        set((s) => ({
+          // Detach from any project that pointed at this pain point, then attach to the new one.
+          projects: s.projects.map((p) => {
+            if (p.id === projectId) return { ...p, sourceDistressId: distressId };
+            return p.sourceDistressId === distressId ? { ...p, sourceDistressId: null } : p;
+          }),
+          distress: patchById(s.distress, distressId, {
+            linkedProjectId: projectId,
+            status: entry.status === 'Resolved' ? entry.status : (projectId ? 'In Progress' : 'Logged'),
+          }),
+        }));
+        return true;
+      },
 
       convertDistress: (distressId, setup = {}) => {
         const entry = get().distress.find((d) => d.id === distressId);

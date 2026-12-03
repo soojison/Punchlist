@@ -75,7 +75,7 @@ export default function AddExisting({ kind, projectId }: Props) {
           placeholder={`Search ${noun}…`}
         />
         {rows.length === 0 && (
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-slate-500">
             {query.trim() ? 'No matches.' : `No other ${noun} to add.`}
           </p>
         )}
@@ -84,7 +84,7 @@ export default function AddExisting({ kind, projectId }: Props) {
             <li key={r.id} className="flex items-center gap-2 text-sm">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{r.title}</p>
-                <p className="truncate text-xs text-stone-500">{r.where}</p>
+                <p className="truncate text-xs text-slate-500">{r.where}</p>
               </div>
               <button
                 type="button"

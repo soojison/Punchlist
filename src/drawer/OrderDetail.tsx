@@ -98,7 +98,7 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
           label="Title"
           value={order.name}
           onSave={(v) => { if (v.trim()) updateOrder(id, { name: v.trim() }); }}
-          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-stone-300 focus:border-amber-600 focus:outline-none"
+          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-slate-300 focus:border-indigo-600 focus:outline-none"
         />
 
         <Attribution createdBy={order.createdBy} createdAt={order.createdAt} />
@@ -177,7 +177,7 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
         </Prop>
 
         <Section title="Projects">
-          {memberIds.length === 0 && <p className="text-sm text-stone-500">Not in a project yet.</p>}
+          {memberIds.length === 0 && <p className="text-sm text-slate-500">Not in a project yet.</p>}
           <ul className="space-y-1">
             {memberIds.map((pid) => {
               const p = projects.find((x) => x.id === pid);
@@ -185,8 +185,8 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
               return (
                 <li key={pid} className="flex items-center gap-2 text-sm">
                   <button type="button" className="text-sky-700 underline" onClick={() => open('project', pid)}>{p.title}</button>
-                  {pid === order.projectId && memberIds.length > 1 && <span className="text-xs text-stone-500">ordered for</span>}
-                  <button type="button" aria-label={`Remove from ${p.title}`} onClick={() => removeFromProject(pid)} className="p-1 text-stone-400 hover:text-red-700">
+                  {pid === order.projectId && memberIds.length > 1 && <span className="text-xs text-slate-500">ordered for</span>}
+                  <button type="button" aria-label={`Remove from ${p.title}`} onClick={() => removeFromProject(pid)} className="p-1 text-slate-400 hover:text-red-700">
                     <X size={14} aria-hidden />
                   </button>
                 </li>
@@ -204,13 +204,13 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
         </Section>
 
         <Section title="Unlocks">
-          {unlocks.length === 0 && <p className="text-sm text-stone-500">No tasks are waiting on this item.</p>}
+          {unlocks.length === 0 && <p className="text-sm text-slate-500">No tasks are waiting on this item.</p>}
           <ul className="space-y-1">
             {unlocks.map((t) => (
               <li key={t.id} className="flex items-center gap-2">
                 <button type="button" className="text-sm text-sky-700 underline" onClick={() => open('task', t.id)}>{t.title}</button>
-                {memberIds.length > 1 && <span className="text-xs text-stone-500">{projects.find((p) => p.id === t.projectId)?.title}</span>}
-                <button type="button" aria-label={`Stop ${t.title} waiting on this`} onClick={() => unlinkTask(t.id)} className="p-1 text-stone-400 hover:text-red-700">
+                {memberIds.length > 1 && <span className="text-xs text-slate-500">{projects.find((p) => p.id === t.projectId)?.title}</span>}
+                <button type="button" aria-label={`Stop ${t.title} waiting on this`} onClick={() => unlinkTask(t.id)} className="p-1 text-slate-400 hover:text-red-700">
                   <X size={14} aria-hidden />
                 </button>
               </li>

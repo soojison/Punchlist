@@ -45,13 +45,13 @@ describe('opening the drawer', () => {
     seed();
     s().addDistress({ title: 'Squeaky door' });
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: "What's bugging me" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Distress & Friction Log' }));
     fireEvent.click(screen.getByText('Squeaky door'));
     expect(drawer()).toHaveAccessibleName('Distress details');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Stuff I ordered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Orders & Deliveries' }));
     fireEvent.click(screen.getByRole('button', { name: 'Anchors' }));
     expect(drawer()).toHaveAccessibleName('Order details');
   });

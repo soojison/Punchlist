@@ -4,14 +4,26 @@ import {
 import {
   ChevronDown,
   ChevronUp,
+  ArrowRight,
   GripVertical,
+  HeartPulse,
+  Package,
+  Plus,
   Trash2,
 } from 'lucide-react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
 import { getProjectSteps } from '../store/selectors';
 import { tasksWaitingOnOrder } from '../domain/engine/unlocks';
+import { completeTaskWithToast } from '../lib/actions';
+import { useToast } from '../components/toast';
+import { DISTRESS_LABEL } from '../components/Badges';
+import Combobox from '../components/Combobox';
+import TaskCheck from '../components/TaskCheck';
+import Badge from '../components/Badge';
+import OrderStepper from '../components/OrderStepper';
+import type { Kind } from '../components/QuickAddModal';
 import {
-  BlockerPill, EffortPill, OrderStatusBadge, PriorityBadge, StoreBadge,
+  EffortPill, PriorityBadge, RequirePill, StoreBadge,
 } from '../components/Badges';
 import { AddOrderForm, AddTaskForm } from '../components/forms';
 import AddExisting from '../components/AddExisting';
@@ -28,17 +40,24 @@ const STATUSES: ProjectStatus[] = ['Active', 'On Hold', 'Completed'];
 export const INBOX = 'inbox';
 
 const sideItem = 'flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm';
-const sideActive = 'bg-amber-100 font-medium text-amber-900';
-const sideIdle = 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100 md:ring-0';
+const sideActive = 'bg-indigo-50 font-medium text-indigo-700';
+const sideIdle = 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 md:ring-0';
 
-export default function ProjectMap({ projectId, onSelect }: { projectId: string | null; onSelect: (id: string | null) => void }) {
+interface Props {
+  projectId: string | null;
+  onSelect: (id: string | null) => void;
+  /** Opens Quick add for this project ("+ Part" / "+ Step"). */
+  onQuickAdd?: (kind: Kind, projectId: string) => void;
+}
+
+export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
   const projects = usePunchlistStore((s) => s.projects);
   const distress = usePunchlistStore((s) => s.distress);
   const orders = usePunchlistStore((s) => s.orders);
   const tasks = usePunchlistStore((s) => s.tasks);
   const addProject = usePunchlistStore((s) => s.addProject);
   const updateProject = usePunchlistStore((s) => s.updateProject);
-  const toggleTask = usePunchlistStore((s) => s.toggleTask);
+  const linkDistress = usePunchlistStore((s) => s.linkDistress);
   const moveTask = usePunchlistStore((s) => s.moveTask);
   const moveTaskBy = usePunchlistStore((s) => s.moveTaskBy);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -69,13 +88,17 @@ export default function ProjectMap({ projectId, onSelect }: { projectId: string 
     e.preventDefault();
     if (!newTitle.trim()) return;
     onSelect(addProject({ title: newTitle, tags: parseTagInput(newTags) }));
+    useToast.getState().show('Project created', newTitle.trim());
     setNewTitle('');
     setNewTags('');
   };
 
   return (
     <section aria-labelledby="map-h" className="space-y-4">
-      <h1 id="map-h" className="text-xl font-semibold">Project dependency map</h1>
+      <div className={card}>
+        <h1 id="map-h" className="text-base font-bold text-slate-900">Projects &amp; Critical Path Dependencies</h1>
+        <p className="mt-0.5 text-xs text-slate-500">Visualize how incoming parts and prerequisite steps unlock the finish line for each project.</p>
+      </div>
       <div className="grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
         <aside aria-label="Projects" className="space-y-3 md:sticky md:top-4 md:self-start">
           <ul className="flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
@@ -104,8 +127,8 @@ export default function ProjectMap({ projectId, onSelect }: { projectId: string 
               </li>
             ))}
           </ul>
-          <form onSubmit={create} className="space-y-2 rounded-lg border border-stone-200 bg-white p-2">
-            <input aria-label="New project name" className={inputCls} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="+ New project" />
+          <form onSubmit={create} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
+            <input aria-label="New project name" className={inputCls} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="+ New Project" />
             {newTitle.trim() && (
               <>
                 <input aria-label="New project tags" className={inputCls} value={newTags} onChange={(e) => setNewTags(e.target.value)} placeholder="tags (optional)" />
@@ -119,7 +142,7 @@ export default function ProjectMap({ projectId, onSelect }: { projectId: string 
       {project && (
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-sm">
-            <span className="mb-1 block font-medium text-stone-700">Status</span>
+            <span className="mb-1 block font-medium text-slate-700">Status</span>
             <select className={inputCls} value={project.status} onChange={(e) => updateProject(project.id, { status: e.target.value as ProjectStatus })}>
               {STATUSES.map((s) => <option key={s}>{s}</option>)}
             </select>
@@ -133,61 +156,143 @@ export default function ProjectMap({ projectId, onSelect }: { projectId: string 
           </button>
         </div>
       )}
-      {project && (
-        <div className={`${card} cursor-pointer space-y-1`} {...openOnClick('project', project.id)}>
-          <button type="button" className="text-left text-lg font-semibold hover:underline" onClick={() => useDrawerStore.getState().open('project', project.id)}>{project.title}</button>
-          {project.description && <p className="text-sm text-stone-600">{project.description}</p>}
-          <p className="text-xs text-stone-500">Click for notes, links and details</p>
-        </div>
-      )}
-
       {!project && (
-        <p className="text-sm text-stone-600">
+        <p className="text-sm text-slate-600">
           {projects.length === 0 ? 'No projects yet. ' : ''}
           Tasks and orders without a project live here. Open one and choose a project to move it.
         </p>
       )}
+      <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm">
+      {project && (() => {
+        const projTasks = tasks.filter((t) => t.projectId === project.id);
+        const done = projTasks.filter((t) => t.completed).length;
+        const pct = projTasks.length > 0 ? Math.round((done / projTasks.length) * 100) : 0;
+        const source = distress.find((d) => d.id === project.sourceDistressId);
+        const unlinkedDistress = distress.filter((d) => !d.linkedProjectId && d.status !== 'Resolved');
+        return (
+          <div className="cursor-pointer space-y-3 rounded-t-xl border-b border-slate-100 bg-slate-50/40 p-5" {...openOnClick('project', project.id)}>
+            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className="text-left text-lg font-bold hover:underline" onClick={() => useDrawerStore.getState().open('project', project.id)}>{project.title}</button>
+                  {source && (
+                    <Badge tone={source.status === 'Resolved' ? 'emerald' : 'red'}>
+                      <HeartPulse size={12} aria-hidden />
+                      {source.status === 'Resolved' ? 'Distress resolved!' : `Solving: ${DISTRESS_LABEL[source.distressLevel]}`}
+                    </Badge>
+                  )}
+                </div>
+                {project.description && <p className="mt-1 text-xs text-slate-600">{project.description}</p>}
+                {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events */}
+                <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  {source ? (
+                    <button type="button" className="text-xs text-slate-500 underline hover:text-red-700" onClick={() => linkDistress(source.id, null)}>
+                      {`Unlink pain point "${source.title}"`}
+                    </button>
+                  ) : unlinkedDistress.length > 0 && (
+                    <div className="w-72">
+                      <Combobox
+                        label="Link a pain point to this project"
+                        placeholder="Link a pain point…"
+                        options={unlinkedDistress.map((d) => ({ value: d.id, label: `${d.title} (${DISTRESS_LABEL[d.distressLevel]})` }))}
+                        onSelect={(did) => linkDistress(did, project.id)}
+                      />
+                    </div>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">Click for notes, links and details</p>
+              </div>
+              {onQuickAdd && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    onClick={(e) => { e.stopPropagation(); onQuickAdd('order', project.id); }}
+                  >
+                    <Package size={14} className="text-amber-600" aria-hidden />
+                    + Part
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                    onClick={(e) => { e.stopPropagation(); onQuickAdd('task', project.id); }}
+                  >
+                    <Plus size={14} aria-hidden />
+                    + Step
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <div
+                role="progressbar"
+                aria-label="Project progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={pct}
+                className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200"
+              >
+                <div className="h-full bg-indigo-600 transition-all duration-300" style={{ width: `${pct}%` }} />
+              </div>
+              <span className="text-xs font-semibold text-slate-600">{`${done}/${projTasks.length} steps (${pct}%)`}</span>
+            </div>
+          </div>
+        );
+      })()}
 
       {(
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">Parts &amp; orders</h2>
-            {projectOrders.length === 0 && <p className="text-sm text-stone-600">No parts yet.</p>}
+        <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="space-y-2.5">
+            <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+              <Package size={14} aria-hidden />
+              1. Stuff Ordered &amp; Parts
+            </h2>
+            {projectOrders.length === 0 && <p className="text-xs italic text-slate-400">No physical parts required.</p>}
             <ul className="space-y-2">
               {projectOrders.map((o) => {
                 const waiting = tasksWaitingOnOrder(o.id, tasks);
                 return (
-                  <li key={o.id} className={`${card} cursor-pointer space-y-1`} {...openOnClick('order', o.id)}>
+                  <li key={o.id} className="cursor-pointer space-y-1 rounded-lg border border-slate-200/80 bg-slate-50/60 p-3" {...openOnClick('order', o.id)}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" className="text-left font-medium hover:underline" onClick={() => useDrawerStore.getState().open('order', o.id)}>{o.name}</button>
                       <StoreBadge store={o.store} storeName={o.storeName} />
-                      <OrderStatusBadge status={o.status} />
+                      <button type="button" className="text-left text-xs font-semibold text-slate-800 hover:underline" onClick={() => useDrawerStore.getState().open('order', o.id)}>{o.name}</button>
                       {orderProjectIds(o).length > 1 && (
-                        <span className="text-xs text-stone-500">
+                        <span className="text-xs text-slate-500">
                           {o.projectId === scope
                             ? `Also used in: ${orderProjectIds(o).filter((id) => id !== scope).map((id) => projects.find((p) => p.id === id)?.title ?? '?').join(', ')}`
                             : `Shared from ${projects.find((p) => p.id === o.projectId)?.title ?? '?'}`}
                         </span>
                       )}
-                      <button type="button" aria-label={`Delete ${o.name}`} onClick={() => deleteOrderWithConfirm(o.id)} className="ml-auto p-1 text-stone-400 hover:text-red-700">
-                        <Trash2 size={16} aria-hidden />
-                      </button>
+                      <span className="ml-auto flex items-center gap-1">
+                        <button type="button" aria-label={`Delete ${o.name}`} onClick={() => deleteOrderWithConfirm(o.id)} className="p-1 text-slate-400 hover:text-red-700">
+                          <Trash2 size={16} aria-hidden />
+                        </button>
+                      </span>
                     </div>
-                    {waiting.length > 0 && <p className="text-xs text-stone-600">{`Needed by: ${waiting.map((t) => t.title).join(' · ')}`}</p>}
+                    <p className="text-[11px] text-slate-500">
+                      {`${o.status}${o.status === 'Delivered' ? (o.deliveredDate ? ` · Arrived ${o.deliveredDate}` : '') : (o.expectedDeliveryDate ? ` · ETA ${o.expectedDeliveryDate}` : '')}`}
+                    </p>
+                    {o.status !== 'Needs Return' && o.status !== 'Returned' && (
+                      <OrderStepper id={o.id} name={o.name} status={o.status} compact />
+                    )}
+                    {waiting.length > 0 && <p className="text-xs text-slate-600">{`Needed by: ${waiting.map((t) => t.title).join(' · ')}`}</p>}
                   </li>
                 );
               })}
             </ul>
             <details className={card}>
-              <summary className="cursor-pointer text-sm font-medium">Add order</summary>
+              <summary className="cursor-pointer text-sm font-medium">Add Order / Item</summary>
               <div className="mt-3"><AddOrderForm projectId={scope} /></div>
             </details>
             {project && <AddExisting kind="order" projectId={project.id} />}
           </div>
 
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">Step-by-step tasks</h2>
-            {steps.length === 0 && <p className="text-sm text-stone-600">No tasks yet.</p>}
+          <div className="space-y-2.5">
+            <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+              <ArrowRight size={14} aria-hidden />
+              2. Execution Sequence &amp; Dependencies
+            </h2>
+            {steps.length === 0 && <p className="text-xs italic text-slate-400">No tasks yet.</p>}
             <ol className="space-y-2">
               {steps.map(({
                 task, step, stepSize, firstInStep, lastInStep, dependencies, ready,
@@ -195,9 +300,9 @@ export default function ProjectMap({ projectId, onSelect }: { projectId: string 
                 <Fragment key={task.id}>
                   {firstInStep && (
                     <li className="list-none pt-1">
-                      <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                         {`Step ${step}`}
-                        {stepSize > 1 && <span className="font-normal normal-case text-stone-400">{' · any order'}</span>}
+                        {stepSize > 1 && <span className="font-normal normal-case text-slate-400">{' · any order'}</span>}
                       </h3>
                     </li>
                   )}
@@ -207,39 +312,39 @@ export default function ProjectMap({ projectId, onSelect }: { projectId: string 
                   onDragOver={(e) => { if (dragId && dragId !== task.id && dragStep === step) { e.preventDefault(); setOverId(task.id); } }}
                   onDrop={(e) => { e.preventDefault(); if (dragId) moveTask(dragId, task.id); setDragId(null); setOverId(null); }}
                   onDragEnd={() => { setDragId(null); setOverId(null); }}
-                  className={`${card} cursor-pointer space-y-1 ${task.completed ? 'opacity-60' : ''} ${dragId === task.id ? 'opacity-40' : ''} ${overId === task.id ? 'ring-2 ring-amber-500' : ''}`}
+                  className={`cursor-pointer space-y-1 rounded-lg border p-3 ${task.completed ? 'border-emerald-200/70 bg-emerald-50/30' : ready ? 'border-indigo-200 bg-white shadow-sm' : 'border-slate-200 bg-slate-50'} ${dragId === task.id ? 'opacity-40' : ''} ${overId === task.id ? 'ring-2 ring-indigo-500' : ''}`}
                   {...openOnClick('task', task.id)}
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-amber-700"
-                      aria-label={`Complete ${task.title}`}
-                      checked={task.completed}
-                      onChange={() => toggleTask(task.id)}
+                    <TaskCheck
+                      title={task.title}
+                      state={task.completed ? 'done' : ready ? 'ready' : 'blocked'}
+                      size={18}
+                      onChange={() => completeTaskWithToast(task.id)}
                     />
-                    <GripVertical size={14} aria-hidden className="cursor-grab text-stone-300" />
-                    <button type="button" className={`text-left font-medium hover:underline ${task.completed ? 'line-through' : ''}`} onClick={() => useDrawerStore.getState().open('task', task.id)}>{task.title}</button>
+                    <GripVertical size={14} aria-hidden className="cursor-grab text-slate-300" />
+                    <button type="button" className={`text-left text-xs font-semibold hover:underline ${task.completed ? 'text-slate-400 line-through' : 'text-slate-900'}`} onClick={() => useDrawerStore.getState().open('task', task.id)}>{task.title}</button>
                     <EffortPill effort={task.effort} />
                     <PriorityBadge priority={task.priority} />
-                    {!task.completed && (
-                      <span className={`text-xs font-medium ${ready ? 'text-green-800' : 'text-amber-800'}`}>{ready ? 'Ready' : 'Blocked'}</span>
-                    )}
+                    <Badge tone={task.completed ? 'emerald' : ready ? 'indigo' : 'red'}>
+                      {task.completed ? 'Done' : ready ? 'Ready' : 'Blocked'}
+                    </Badge>
                     <span className="ml-auto flex items-center">
-                      <button type="button" aria-label={`Move ${task.title} up`} disabled={firstInStep} onClick={() => moveTaskBy(task.id, -1)} className="p-1 text-stone-400 hover:text-stone-800 disabled:opacity-30">
+                      <button type="button" aria-label={`Move ${task.title} up`} disabled={firstInStep} onClick={() => moveTaskBy(task.id, -1)} className="p-1 text-slate-400 hover:text-slate-800 disabled:opacity-30">
                         <ChevronUp size={16} aria-hidden />
                       </button>
-                      <button type="button" aria-label={`Move ${task.title} down`} disabled={lastInStep} onClick={() => moveTaskBy(task.id, 1)} className="p-1 text-stone-400 hover:text-stone-800 disabled:opacity-30">
+                      <button type="button" aria-label={`Move ${task.title} down`} disabled={lastInStep} onClick={() => moveTaskBy(task.id, 1)} className="p-1 text-slate-400 hover:text-slate-800 disabled:opacity-30">
                         <ChevronDown size={16} aria-hidden />
                       </button>
-                      <button type="button" aria-label={`Delete ${task.title}`} onClick={() => deleteTaskWithConfirm(task.id)} className="p-1 text-stone-400 hover:text-red-700">
+                      <button type="button" aria-label={`Delete ${task.title}`} onClick={() => deleteTaskWithConfirm(task.id)} className="p-1 text-slate-400 hover:text-red-700">
                         <Trash2 size={16} aria-hidden />
                       </button>
                     </span>
                   </div>
                   {dependencies.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {dependencies.map((d) => <BlockerPill key={`${d.kind}-${d.id}`} text={d.pill} met={d.met} />)}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-slate-400">Requires:</span>
+                      {dependencies.map((d) => <RequirePill key={`${d.kind}-${d.id}`} kind={d.kind} short={d.short} full={d.pill} met={d.met} />)}
                     </div>
                   )}
                 </li>
@@ -254,6 +359,7 @@ export default function ProjectMap({ projectId, onSelect }: { projectId: string 
           </div>
         </div>
       )}
+      </div>
         </div>
       </div>
     </section>

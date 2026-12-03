@@ -1,4 +1,5 @@
 import type { OrderItem, Task } from '../types';
+import { storeLabel } from '../orders';
 
 export interface Dependency {
   kind: 'task' | 'order';
@@ -8,6 +9,8 @@ export interface Dependency {
   label: string;
   /** Pill text including live status, shown on the dependency map. */
   pill: string;
+  /** Compact text for the icon pills on the project board: a title, or "Store: item (status)". */
+  short: string;
 }
 
 export type Blocker = Dependency;
@@ -32,6 +35,7 @@ export function getDependencies(
       met: dep.completed,
       label: `Requires: ${dep.title}`,
       pill: `Requires: ${dep.title} [${dep.completed ? 'Done' : 'Pending'}]`,
+      short: dep.title,
     });
   });
 
@@ -49,6 +53,9 @@ export function getDependencies(
       pill: returned
         ? `Waiting on replacement for ${order.name}`
         : `Waiting on: ${order.name} [${order.status}]`,
+      short: returned
+        ? `${order.name} (replacement)`
+        : `${storeLabel(order)}: ${order.name} (${order.status})`,
     });
   });
 

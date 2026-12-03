@@ -82,6 +82,15 @@ describe('WorkspacesModal', () => {
     expect(screen.getByRole('button', { name: 'Delete workspace' })).toBeInTheDocument();
   });
 
+  it('has the data tools (backup, import, delete) for the open workspace', () => {
+    setup();
+    const data = within(screen.getByRole('region', { name: 'Data' }));
+    expect(data.getByText('Data in Chicago')).toBeInTheDocument();
+    ['Export JSON backup', 'Orders CSV', 'Tasks CSV', 'Import JSON…', 'Load sample data', 'Delete all data…'].forEach((n) => {
+      expect(data.getByRole('button', { name: n })).toBeInTheDocument();
+    });
+  });
+
   it('switches workspace from the list', () => {
     const a = setup({ workspaces: [chicago, austin], activeId: 'w1', isAdmin: true });
     fireEvent.click(screen.getByRole('button', { name: 'Open Austin' }));
@@ -108,6 +117,17 @@ describe('WorkspaceSwitcher', () => {
     expect(onSwitch).toHaveBeenCalledWith('w2');
     pickOption('Workspace', 'Manage workspaces…');
     expect(onManage).toHaveBeenCalled();
+  });
+
+  it('draws a divider above Manage workspaces, but not when it is the only match', () => {
+    const { container } = render(<WorkspaceSwitcher workspaces={[austin, chicago]} activeId="w1" memberOf={new Set(['w1'])} onSwitch={vi.fn()} onManage={vi.fn()} />);
+    optionLabels('Workspace');
+    expect(container.querySelectorAll('[data-separator]')).toHaveLength(1);
+    const list = screen.getByRole('listbox', { name: 'Workspace' });
+    const items = Array.from(list.querySelectorAll('li'));
+    expect(items[items.length - 1].querySelector('[data-separator]')).not.toBeNull();
+    optionLabels('Workspace', undefined, 'manage');
+    expect(container.querySelectorAll('[data-separator]')).toHaveLength(0);
   });
 });
 

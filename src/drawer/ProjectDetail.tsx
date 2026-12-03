@@ -39,7 +39,7 @@ export default function ProjectDetail({ id, onClose }: { id: string; onClose: ()
           label="Title"
           value={project.title}
           onSave={(v) => { if (v.trim()) updateProject(id, { title: v.trim() }); }}
-          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-stone-300 focus:border-amber-600 focus:outline-none"
+          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-slate-300 focus:border-indigo-600 focus:outline-none"
         />
         <Prop label="Status">
           <select className={inputCls} value={project.status} onChange={(e) => patch({ status: e.target.value as ProjectStatus })}>

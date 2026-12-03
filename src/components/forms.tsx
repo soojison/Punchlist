@@ -1,3 +1,4 @@
+import { useToast } from './toast';
 import { useMemo, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
@@ -10,14 +11,14 @@ import { orderInProject, orderProjectIds } from '../domain/orders';
 import Combobox from './Combobox';
 import { btnPrimary, inputCls } from './ui';
 
-export const STORES: Store[] = ['Amazon', "Lowe's", 'Home Depot', 'IKEA', 'Target', 'Local Hardware', 'Other'];
+export const STORES: Store[] = ['Amazon', "Lowe's", 'Home Depot', 'IKEA', 'Target', 'Wayfair', 'Local Hardware', 'Other'];
 export const EFFORTS: Effort[] = ['XS', 'S', 'M', 'L'];
 export const PRIORITIES: Priority[] = ['Low', 'Medium', 'High', 'Critical'];
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block font-medium text-stone-700">{label}</span>
+      <span className="mb-1 block font-medium text-slate-700">{label}</span>
       {children}
     </label>
   );
@@ -33,6 +34,7 @@ export function DistressCaptureForm({ onDone }: { onDone?: () => void }) {
     e.preventDefault();
     if (!title.trim()) return;
     addDistress({ title, distressLevel: level, tags: parseTagInput(tags) });
+    useToast.getState().show('Friction logged', 'Ready to convert into an action plan whenever you are.');
     setTitle('');
     setTags('');
     onDone?.();
@@ -40,7 +42,7 @@ export function DistressCaptureForm({ onDone }: { onDone?: () => void }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field label="What's annoying you in your space right now?">
+      <Field label="What is bothering you in your home?">
         <input className={`${inputCls} py-2.5 text-base`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Cold draft from the living room window" />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -54,7 +56,7 @@ export function DistressCaptureForm({ onDone }: { onDone?: () => void }) {
         </Field>
       </div>
       <div className="flex justify-end">
-        <button type="submit" className={`${btnPrimary} px-5 py-2`} disabled={!title.trim()}>Log it</button>
+        <button type="submit" className={`${btnPrimary} px-5 py-2`} disabled={!title.trim()}>Save Friction Log</button>
       </div>
     </form>
   );
@@ -69,7 +71,7 @@ function ProjectSelect({ value, onChange }: ProjectSelectProps) {
   const projects = usePunchlistStore((s) => s.projects);
   return (
     <div className="block text-sm">
-      <span className="mb-1 block font-medium text-stone-700">Project</span>
+      <span className="mb-1 block font-medium text-slate-700">Project</span>
       <Combobox
         label="Project"
         value={value}
@@ -146,6 +148,7 @@ export function AddTaskForm({ projectId: fixedProject, onDone }: TaskFormProps) 
       blockedByTaskIds: taskDeps,
       blockedByOrderIds: orderDeps,
     });
+    useToast.getState().show('Task added', title.trim());
     setTitle('');
     setTags('');
     setTaskDeps([]);
@@ -176,10 +179,10 @@ export function AddTaskForm({ projectId: fixedProject, onDone }: TaskFormProps) 
       </Field>
       {blockerOptions.length + taskDeps.length + orderDeps.length > 0 && (
         <div className="space-y-2 text-sm">
-          <span className="block font-medium text-stone-700">Blocked by</span>
+          <span className="block font-medium text-slate-700">Blocked by</span>
           <div className="flex flex-wrap gap-1">
             {chosenBlockers.map((b) => (
-              <span key={b.value} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300">
+              <span key={b.value} className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                 {b.label}
                 <button type="button" aria-label={`Remove blocker ${b.label}`} onClick={() => removeBlocker(b.value)}>
                   <X size={12} aria-hidden />
@@ -229,6 +232,7 @@ export function AddOrderForm({ projectId: fixedProject, onDone }: TaskFormProps)
       expectedDeliveryDate: expected || null,
       tags: parseTagInput(tags),
     });
+    useToast.getState().show('Order added', name.trim());
     setName('');
     setStoreName('');
     setShared([]);
@@ -264,8 +268,8 @@ export function AddOrderForm({ projectId: fixedProject, onDone }: TaskFormProps)
         <input type="date" className={inputCls} value={expected} onChange={(e) => setExpected(e.target.value)} />
       </Field>
       {projectId !== null && otherProjects.length > 0 && (
-        <fieldset className="rounded-md border border-stone-200 p-2 text-sm">
-          <legend className="px-1 font-medium text-stone-700">Also used in</legend>
+        <fieldset className="rounded-md border border-slate-200 p-2 text-sm">
+          <legend className="px-1 font-medium text-slate-700">Also used in</legend>
           {otherProjects.map((p) => (
             <label key={p.id} className="flex items-center gap-2 py-0.5">
               <input

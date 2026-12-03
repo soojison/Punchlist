@@ -81,7 +81,7 @@ describe('getProjectSteps', () => {
 describe('steps on the project board', () => {
   const open = () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
   };
   const headings = () => screen.getAllByRole('heading', { name: /^Step \d/ }).map((h) => h.textContent);
   const seed = () => {

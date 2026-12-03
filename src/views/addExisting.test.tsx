@@ -71,7 +71,7 @@ describe('addOrderToProject', () => {
 describe('Add existing on the project board', () => {
   const open = (project = /Entry/) => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
     fireEvent.click(within(screen.getByRole('complementary', { name: 'Projects' })).getByRole('button', { name: project }));
   };
   const panel = (summary: string) => {

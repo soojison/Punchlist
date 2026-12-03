@@ -46,7 +46,7 @@ describe('custom store name', () => {
   it('shows up on the badge, the CSV, and the return task', () => {
     const { screws } = twoProjects();
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Stuff I ordered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Orders & Deliveries' }));
     expect(screen.getByText('Costco')).toBeInTheDocument();
     expect(ordersCSV(data()).split('\n')[1]).toMatch(/^Entry; Office,Screws,Costco,Delivered,/);
     s().flagForReturn(screws, TODAY);
@@ -56,8 +56,8 @@ describe('custom store name', () => {
   it('asks for the store name in the Add order form when Other is picked', () => {
     const pid = s().addProject({ title: 'P' });
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-    fireEvent.click(screen.getByText('Add order', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
+    fireEvent.click(screen.getByText('Add Order / Item', { selector: 'summary' }));
     expect(screen.queryByLabelText('Store name')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Store'), { target: { value: 'Other' } });
     fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'Drawer pulls' } });
@@ -84,7 +84,7 @@ describe('an order used by several projects', () => {
   it('appears in every project it is shared with and in tag filters of each', () => {
     const { screws } = twoProjects();
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
     fireEvent.click(within(screen.getByRole('complementary', { name: 'Projects' })).getByRole('button', { name: /Office/ }));
     expect(screen.getByText('Shared from Entry')).toBeInTheDocument();
     expect(groupOrders(data(), ['#office'], TODAY).delivered.map((c) => c.order.id)).toEqual([screws]);

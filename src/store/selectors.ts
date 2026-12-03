@@ -2,10 +2,10 @@ import type {
   DateString, DistressEntry, OrderItem, Project, Task,
 } from '../domain/types';
 import type { AppData } from './usePunchlistStore';
-import { getDependencies, isReady } from '../domain/engine/blocking';
+import { getDependencies, isReady, type Dependency } from '../domain/engine/blocking';
 import { sortByStep, taskLevels } from '../domain/taskOrder';
 import {
-  distressForTask, scoreBreakdown, type ScoreBreakdown, type ScoreContext,
+  distressForTask, EFFORT_MINUTES, scoreBreakdown, type ScoreBreakdown, type ScoreContext,
 } from '../domain/engine/scoring';
 import {
   getApproachingReturns, getSittingItems, type ReturnAlert, type SittingItem,
@@ -38,29 +38,88 @@ export function getTagOptions(data: AppData): string[] {
   });
 }
 
+export type QueueSort = 'smart' | 'quick' | 'distress' | 'unblocks';
+export interface QueueOptions {
+  /** Also list tasks that are waiting on something (greyed, with the reasons). */
+  showBlocked: boolean;
+  sortBy: QueueSort;
+}
+const DEFAULT_QUEUE_OPTIONS: QueueOptions = { showBlocked: false, sortBy: 'smart' };
+
 export interface QueueItem {
   task: Task;
   project: Project | undefined;
   distress: DistressEntry | null;
   score: ScoreBreakdown;
   unlocks: number;
+  blocked: boolean;
+  /** What is still in the way (empty for ready tasks). */
+  blockers: Dependency[];
 }
 
-/** Ready tasks, ranked by Smart Score (ties keep insertion order). */
-export function getActionQueue(data: AppData, activeTags: string[], today: DateString): QueueItem[] {
+/** Ready tasks (plus blocked ones on request), ranked; ready always sorts above blocked. */
+export function getActionQueue(
+  data: AppData,
+  activeTags: string[],
+  today: DateString,
+  opts: QueueOptions = DEFAULT_QUEUE_OPTIONS,
+): QueueItem[] {
   const ctx = toCtx(data, today);
+  const by: Record<QueueSort, (a: QueueItem, b: QueueItem) => number> = {
+    smart: (a, b) => b.score.total - a.score.total,
+    quick: (a, b) => EFFORT_MINUTES[a.task.effort] - EFFORT_MINUTES[b.task.effort] || b.score.total - a.score.total,
+    distress: (a, b) => b.score.distress - a.score.distress || b.score.total - a.score.total,
+    unblocks: (a, b) => b.unlocks - a.unlocks || b.score.total - a.score.total,
+  };
   return data.tasks
-    .filter((t) => isReady(t, data.tasks, data.orders))
+    .filter((t) => !t.completed)
     .filter((t) => matchesTags(effectiveTags(t, data.projects), activeTags))
-    .map((task) => ({
-      task,
-      project: data.projects.find((p) => p.id === task.projectId),
-      distress: distressForTask(task, ctx),
-      score: scoreBreakdown(task, ctx),
-      unlocks: downstreamOfTask(task.id, data.tasks).length,
-    }))
-    // Equal scores follow the order the user arranged the tasks in.
-    .sort((a, b) => b.score.total - a.score.total || (a.task.sortOrder ?? 0) - (b.task.sortOrder ?? 0));
+    .map((task): QueueItem => {
+      const ready = isReady(task, data.tasks, data.orders);
+      return {
+        task,
+        project: data.projects.find((p) => p.id === task.projectId),
+        distress: distressForTask(task, ctx),
+        score: scoreBreakdown(task, ctx),
+        unlocks: downstreamOfTask(task.id, data.tasks).length,
+        blocked: !ready,
+        blockers: ready ? [] : getDependencies(task, data.tasks, data.orders).filter((d) => !d.met),
+      };
+    })
+    .filter((item) => opts.showBlocked || !item.blocked)
+    // Equal rank follows the order the user arranged the tasks in.
+    .sort((a, b) => Number(a.blocked) - Number(b.blocked)
+      || by[opts.sortBy](a, b)
+      || (a.task.sortOrder ?? 0) - (b.task.sortOrder ?? 0));
+}
+
+export interface Counts {
+  ready: number;
+  blocked: number;
+  onTheWay: number;
+  sitting: number;
+  activeDistress: number;
+  projects: number;
+}
+
+/** Numbers for the header and tab badges (not narrowed by tag filters). */
+export function getCounts(data: AppData, today: DateString): Counts {
+  const open = data.tasks.filter((t) => !t.completed);
+  const ready = open.filter((t) => isReady(t, data.tasks, data.orders)).length;
+  return {
+    ready,
+    blocked: open.length - ready,
+    onTheWay: data.orders.filter((o) => o.status === 'Needed' || o.status === 'Ordered' || o.status === 'Shipped').length,
+    sitting: getSittingItems(toCtx(data, today), 0).length,
+    activeDistress: data.distress.filter((d) => d.status !== 'Resolved').length,
+    projects: data.projects.length,
+  };
+}
+
+/** Delivered orders whose tasks have not been finished, from the day they arrive. */
+export function getSittingBoxes(data: AppData, activeTags: string[], today: DateString): SittingItem[] {
+  return getSittingItems(toCtx(data, today), 0)
+    .filter((s) => matchesTags(effectiveTags(s.order, data.projects), activeTags));
 }
 
 export interface Alerts {
@@ -125,6 +184,41 @@ export function groupOrders(
       });
     });
   return groups;
+}
+
+export type OrderFilter = 'all' | 'sitting' | 'transit' | 'delivered' | 'returns';
+
+const inTransit = (o: OrderItem) => o.status === 'Needed' || o.status === 'Ordered' || o.status === 'Shipped';
+const isReturn = (o: OrderItem) => o.status === 'Needs Return' || o.status === 'Returned';
+
+export function orderMatchesFilter(card: OrderCardData, filter: OrderFilter): boolean {
+  switch (filter) {
+    case 'sitting': return card.order.status === 'Delivered' && card.daysSitting !== null;
+    case 'transit': return inTransit(card.order);
+    case 'delivered': return card.order.status === 'Delivered';
+    case 'returns': return isReturn(card.order);
+    default: return true;
+  }
+}
+
+const orderRank = (c: OrderCardData): number => {
+  if (c.order.status === 'Delivered' && c.daysSitting !== null) return 0;
+  if (c.order.status === 'Needs Return') return 1;
+  if (inTransit(c.order)) return 2;
+  if (c.order.status === 'Delivered') return 3;
+  return 4;
+};
+
+/** Sitting first, then open returns, then incoming by expected date, delivered, closed returns. */
+export function sortOrderCards(cards: OrderCardData[]): OrderCardData[] {
+  return [...cards].sort((a, b) => orderRank(a) - orderRank(b)
+    || (orderRank(a) === 0 ? (b.daysSitting ?? 0) - (a.daysSitting ?? 0) : 0)
+    || (a.order.expectedDeliveryDate ?? '9999').localeCompare(b.order.expectedDeliveryDate ?? '9999'));
+}
+
+export function orderFilterCounts(cards: OrderCardData[]): Record<OrderFilter, number> {
+  const filters: OrderFilter[] = ['all', 'sitting', 'transit', 'delivered', 'returns'];
+  return Object.fromEntries(filters.map((f) => [f, cards.filter((c) => orderMatchesFilter(c, f)).length])) as Record<OrderFilter, number>;
 }
 
 export function getSortedDistress(data: AppData, activeTags: string[]): DistressEntry[] {

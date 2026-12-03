@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import Modal from '../components/Modal';
 import { Field } from '../components/forms';
+import DataTools from '../components/DataTools';
 import { btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui';
 import type { Person } from '../domain/types';
 import { canDelete, peopleFromWorkspace, type WorkspaceInfo } from './workspaceLogic';
@@ -67,10 +68,10 @@ export default function WorkspacesModal({
     <Modal title="Workspaces" onClose={onClose} wide>
       <div className="space-y-5">
         <section aria-label="Your workspaces" className="space-y-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
             {isAdmin ? 'All workspaces (admin)' : 'Your workspaces'}
           </h3>
-          {workspaces.length === 0 && <p className="text-sm text-stone-500">No workspaces yet. Create one below.</p>}
+          {workspaces.length === 0 && <p className="text-sm text-slate-500">No workspaces yet. Create one below.</p>}
           <ul className="space-y-1">
             {workspaces.map((w) => (
               <li key={w.id} className="flex items-center gap-2 text-sm">
@@ -78,12 +79,12 @@ export default function WorkspacesModal({
                   type="button"
                   aria-pressed={w.id === selectedId}
                   onClick={() => select(w.id)}
-                  className={`rounded px-2 py-1 text-left ${w.id === selectedId ? 'bg-amber-100 font-medium text-amber-900' : 'hover:bg-stone-100'}`}
+                  className={`rounded px-2 py-1 text-left ${w.id === selectedId ? 'bg-indigo-50 font-medium text-indigo-700' : 'hover:bg-slate-100'}`}
                 >
                   {w.name}
                 </button>
-                {w.id === activeId && <span className="text-xs text-stone-500">open</span>}
-                {!isMember(w) && <span className="text-xs text-stone-500">not a member</span>}
+                {w.id === activeId && <span className="text-xs text-slate-500">open</span>}
+                {!isMember(w) && <span className="text-xs text-slate-500">not a member</span>}
                 {w.id !== activeId && (
                   <button type="button" className="ml-auto text-xs text-sky-700 underline" onClick={() => { actions.switchTo(w.id); onClose(); }}>
                     {`Open ${w.name}`}
@@ -103,8 +104,8 @@ export default function WorkspacesModal({
         </section>
 
         {selected && (
-          <section aria-label={`Settings for ${selected.name}`} className="space-y-3 border-t border-stone-200 pt-4">
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">{selected.name}</h3>
+          <section aria-label={`Settings for ${selected.name}`} className="space-y-3 border-t border-slate-200 pt-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{selected.name}</h3>
             <form
               onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(selected.id, name)); }}
               className="flex items-end gap-2"
@@ -121,7 +122,7 @@ export default function WorkspacesModal({
               {people.map((p) => (
                 <li key={p.uid} className="flex items-center gap-2">
                   <span className="font-medium">{p.uid === me.uid ? `${p.name} (you)` : p.name}</span>
-                  {p.email && <span className="text-stone-500">{p.email}</span>}
+                  {p.email && <span className="text-slate-500">{p.email}</span>}
                   {(people.length > 1 || isAdmin) && (
                     <button
                       type="button"
@@ -146,7 +147,7 @@ export default function WorkspacesModal({
               </div>
               <button type="submit" className={btnPrimary} disabled={busy || !uid.trim()}>Add</button>
             </form>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-slate-500">
               They sign in with their own email and password. A person with no workspace sees their user id on screen and can send it to you.
             </p>
 
@@ -175,9 +176,19 @@ export default function WorkspacesModal({
           </section>
         )}
 
+        {activeId && (
+          <section aria-label="Data" className="space-y-2 border-t border-slate-200 pt-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+              {`Data in ${workspaces.find((w) => w.id === activeId)?.name ?? 'this workspace'}`}
+            </h3>
+            <DataTools layout="row" />
+            <p className="text-xs text-slate-500">These act on the workspace that is open and sync to everyone in it. Export a backup before importing or deleting.</p>
+          </section>
+        )}
+
         <form
           onSubmit={(e) => { e.preventDefault(); run(() => actions.renameMe(myName)); }}
-          className="flex items-end gap-2 border-t border-stone-200 pt-4"
+          className="flex items-end gap-2 border-t border-slate-200 pt-4"
         >
           <div className="flex-1">
             <Field label="Your display name">

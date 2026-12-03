@@ -43,7 +43,7 @@ describe('creating items without a project', () => {
     s().addProject({ title: 'Entry' });
     render(<App />);
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    const dialog = screen.getByRole('dialog', { name: 'Quick add' });
+    const dialog = screen.getByRole('dialog', { name: 'Quick Add' });
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Task' }));
     expect(within(dialog).getByRole('combobox', { name: 'Project' })).toHaveValue('No project (add to one later)');
     fireEvent.change(within(dialog).getByLabelText('Task'), { target: { value: 'Pick up caulk' } });
@@ -51,8 +51,8 @@ describe('creating items without a project', () => {
     expect(s().tasks[0]).toMatchObject({ title: 'Pick up caulk', projectId: null });
 
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    const again = screen.getByRole('dialog', { name: 'Quick add' });
-    fireEvent.click(within(again).getByRole('tab', { name: 'Order' }));
+    const again = screen.getByRole('dialog', { name: 'Quick Add' });
+    fireEvent.click(within(again).getByRole('tab', { name: 'Order / Item' }));
     fireEvent.change(within(again).getByLabelText('Item'), { target: { value: 'Caulk gun' } });
     fireEvent.click(within(again).getByRole('button', { name: 'Add order' }));
     expect(s().orders[0]).toMatchObject({ name: 'Caulk gun', projectId: null });
@@ -62,7 +62,7 @@ describe('creating items without a project', () => {
     const pid = s().addProject({ title: 'Entry' });
     render(<App />);
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    const dialog = screen.getByRole('dialog', { name: 'Quick add' });
+    const dialog = screen.getByRole('dialog', { name: 'Quick Add' });
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Task' }));
     pickOption('Project', 'Entry', dialog);
     fireEvent.change(within(dialog).getByLabelText('Task'), { target: { value: 'Patch' } });
@@ -147,7 +147,7 @@ describe('adding to a project later', () => {
 describe('projects sidebar', () => {
   const open = () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
   };
 
   it('lists the inbox and every project and switches with one click', () => {

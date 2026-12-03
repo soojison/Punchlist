@@ -137,7 +137,7 @@ describe('store ordering', () => {
 describe('reordering on the project board', () => {
   const open = () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
   };
 
   it('Move up / Move down change the order within the step', () => {

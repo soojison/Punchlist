@@ -43,7 +43,7 @@ export default function DistressDetail({ id, onClose }: { id: string; onClose: (
           label="Title"
           value={entry.title}
           onSave={(v) => { if (v.trim()) updateDistress(id, { title: v.trim() }); }}
-          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-stone-300 focus:border-amber-600 focus:outline-none"
+          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-slate-300 focus:border-indigo-600 focus:outline-none"
         />
         <div className="grid grid-cols-2 gap-3">
           <Prop label="Distress level">

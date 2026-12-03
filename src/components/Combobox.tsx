@@ -11,6 +11,8 @@ export interface ComboOption {
   hint?: string;
   /** Options with the same group are listed together under a heading. */
   group?: string;
+  /** Draw a divider line above this option (skipped when it is first in the list). */
+  separated?: boolean;
 }
 
 interface Props {
@@ -104,21 +106,22 @@ export default function Combobox({
         onClick={() => setOpen(true)}
         onKeyDown={onKeyDown}
       />
-      {value !== undefined && <ChevronDown size={14} aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-stone-400" />}
+      {value !== undefined && <ChevronDown size={14} aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />}
       {open && (
         <ul
           id={`${id}-list`}
           role="listbox"
           aria-label={label}
-          className="absolute z-50 mt-1 max-h-60 w-full min-w-[12rem] overflow-auto rounded-md border border-stone-200 bg-white py-1 text-sm shadow-lg"
+          className="absolute z-50 mt-1 max-h-60 w-full min-w-[12rem] overflow-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg"
         >
-          {filtered.length === 0 && <li role="presentation" className="px-3 py-2 text-stone-500">{emptyText}</li>}
+          {filtered.length === 0 && <li role="presentation" className="px-3 py-2 text-slate-500">{emptyText}</li>}
           {filtered.map((o, i) => {
             const heading = o.group && o.group !== lastGroup ? o.group : null;
             lastGroup = o.group;
             return (
               <li key={o.value} role="presentation">
-                {heading && <p className="px-3 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-stone-400">{heading}</p>}
+                {o.separated && i > 0 && <div data-separator aria-hidden className="my-1 h-px bg-slate-200" />}
+                {heading && <p className="px-3 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{heading}</p>}
                 <div
                   id={optionId(i)}
                   role="option"
@@ -127,7 +130,7 @@ export default function Combobox({
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(o)}
-                  className={`cursor-pointer px-3 py-1.5 ${i === active ? 'bg-amber-100' : ''} ${o.value === value ? 'font-semibold' : ''}`}
+                  className={`cursor-pointer px-3 py-1.5 ${i === active ? 'bg-indigo-50' : ''} ${o.value === value ? 'font-semibold' : ''}`}
                 >
                   {o.label}
                 </div>

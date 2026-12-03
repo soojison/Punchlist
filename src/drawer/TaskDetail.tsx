@@ -106,11 +106,11 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
           label="Title"
           value={task.title}
           onSave={(v) => { if (v.trim()) updateTask(id, { title: v.trim() }); }}
-          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-stone-300 focus:border-amber-600 focus:outline-none"
+          className="w-full rounded border border-transparent px-1 py-1 text-lg font-semibold hover:border-slate-300 focus:border-indigo-600 focus:outline-none"
         />
 
         <div className="text-sm">
-          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-stone-500">Project</span>
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Project</span>
           <Combobox
             label="Project"
             value={task.projectId ?? ''}
@@ -138,12 +138,12 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
         </Prop>
 
         <Section title="Waiting on">
-          {dependencies.length === 0 && <p className="text-sm text-stone-500">Nothing is blocking this task.</p>}
+          {dependencies.length === 0 && <p className="text-sm text-slate-500">Nothing is blocking this task.</p>}
           <ul className="space-y-1">
             {dependencies.map((d) => (
               <li key={`${d.kind}-${d.id}`} className="flex items-center gap-2">
                 <BlockerPill text={d.pill} met={d.met} />
-                <button type="button" aria-label={`Unlink ${d.pill}`} onClick={() => unlink(d.kind, d.id)} className="p-1 text-stone-400 hover:text-red-700">
+                <button type="button" aria-label={`Unlink ${d.pill}`} onClick={() => unlink(d.kind, d.id)} className="p-1 text-slate-400 hover:text-red-700">
                   <X size={14} aria-hidden />
                 </button>
               </li>
@@ -161,7 +161,7 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
         </Section>
 
         <Section title="Unlocks">
-          {downstream.length === 0 && !task.linkedOrderId && <p className="text-sm text-stone-500">No tasks are waiting on this one.</p>}
+          {downstream.length === 0 && !task.linkedOrderId && <p className="text-sm text-slate-500">No tasks are waiting on this one.</p>}
           <ul className="space-y-1">
             {downstream.map((t) => (
               <li key={t.id}>
@@ -182,7 +182,7 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
               <li key={s.id} className="flex items-center gap-2">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-amber-700"
+                  className="h-4 w-4 accent-indigo-600"
                   aria-label={`Done: ${s.text}`}
                   checked={s.done}
                   onChange={() => setSubtasks((l) => l.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)))}
@@ -191,9 +191,9 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
                   label="Checklist item"
                   value={s.text}
                   onSave={(v) => { if (v.trim()) setSubtasks((l) => l.map((x) => (x.id === s.id ? { ...x, text: v.trim() } : x))); }}
-                  className={`${inputCls} ${s.done ? 'text-stone-400 line-through' : ''}`}
+                  className={`${inputCls} ${s.done ? 'text-slate-400 line-through' : ''}`}
                 />
-                <button type="button" aria-label={`Delete ${s.text}`} onClick={() => setSubtasks((l) => l.filter((x) => x.id !== s.id))} className="p-1 text-stone-400 hover:text-red-700">
+                <button type="button" aria-label={`Delete ${s.text}`} onClick={() => setSubtasks((l) => l.filter((x) => x.id !== s.id))} className="p-1 text-slate-400 hover:text-red-700">
                   <X size={14} aria-hidden />
                 </button>
               </li>

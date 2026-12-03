@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User,
 } from 'firebase/auth';
-import { Cloud, CloudOff, LogOut, Settings } from 'lucide-react';
+import { Cloud, CloudOff, LogOut } from 'lucide-react';
 import { getFirebase } from './firebase';
 import { startSync, useSyncStatus, type SyncStatus } from './engine';
 import AuthModal from './AuthModal';
@@ -187,14 +187,20 @@ export default function SyncControl() {
 
   if (loaded && workspaces.length === 0 && legacyChecked) {
     return (
-      <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
-        <span>
-          You have no workspace yet. Create one, or ask someone to add your user id:
-          {' '}
-          <code className="rounded bg-stone-100 px-1 text-stone-800">{user.uid}</code>
-        </span>
-        <button type="button" className={btnSecondary} onClick={() => navigator.clipboard?.writeText(user.uid)}>Copy id</button>
+      <div
+        role="status"
+        title="You have no workspace yet. Create one, or send your user id to someone who can add you."
+        className="flex items-center gap-2 text-sm text-slate-700"
+      >
         <button type="button" className={btnPrimary} onClick={() => setShowManage(true)}>Create workspace</button>
+        <button
+          type="button"
+          className={btnSecondary}
+          title={`Copy your user id (${user.uid}) to send to someone who can add you`}
+          onClick={() => navigator.clipboard?.writeText(user.uid)}
+        >
+          Copy my id
+        </button>
         <button type="button" className={btnSecondary} onClick={() => signOut(fb.auth)} aria-label="Sign out">
           <LogOut size={14} aria-hidden />
         </button>
@@ -208,10 +214,10 @@ export default function SyncControl() {
       <span
         role="status"
         title={syncError || user.email || undefined}
-        className={`inline-flex items-center gap-1 ${status === 'error' ? 'text-red-700' : 'text-stone-600'}`}
+        className={`inline-flex items-center gap-1 ${status === 'error' ? 'text-red-700' : 'text-slate-600'}`}
       >
         <Cloud size={14} aria-hidden />
-        {LABEL[status]}
+        <span className="sr-only xl:not-sr-only">{LABEL[status]}</span>
       </span>
       {workspaces.length > 0 && (
         <WorkspaceSwitcher
@@ -222,9 +228,6 @@ export default function SyncControl() {
           onManage={() => setShowManage(true)}
         />
       )}
-      <button type="button" className={btnSecondary} onClick={() => setShowManage(true)} aria-label="Manage workspaces">
-        <Settings size={14} aria-hidden />
-      </button>
       <button type="button" className={btnSecondary} onClick={() => signOut(fb.auth)} aria-label="Sign out">
         <LogOut size={14} aria-hidden />
       </button>

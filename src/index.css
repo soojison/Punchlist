@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 body {
-  @apply bg-stone-50 text-stone-900;
+  @apply bg-[#F8F9FA] text-slate-900 antialiased;
 }
 
 @keyframes unlock-flash {
-  0% { background-color: rgb(254 243 199); }
+  0% { background-color: rgb(224 231 255); }
   100% { background-color: transparent; }
 }
 

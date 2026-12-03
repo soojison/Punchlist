@@ -4,6 +4,7 @@ import { useSession, nameOf } from '../sync/session';
 import { describeEvent } from '../domain/activity';
 import type { ActivityEvent } from '../domain/types';
 import Combobox from './Combobox';
+import Badge from './Badge';
 
 export const formatWhen = (ms: number): string => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -21,7 +22,7 @@ export function AssigneePicker({ value, onChange }: { value: string | null | und
   if (people.length === 0) return null;
   return (
     <div className="text-sm">
-      <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-stone-500">Assigned to</span>
+      <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Assigned to</span>
       <Combobox
         label="Assigned to"
         value={value ?? ''}
@@ -40,10 +41,10 @@ export function AssigneeChip({ uid }: { uid: string | null | undefined }) {
   const name = usePersonName(uid);
   if (!uid) return null;
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-900 ring-1 ring-sky-200">
+    <Badge tone="sky">
       <User size={12} aria-hidden />
       {name}
-    </span>
+    </Badge>
   );
 }
 
@@ -62,7 +63,7 @@ export function Attribution({
   const done = usePersonName(completedBy);
   if (!createdBy && !completedBy) return null;
   return (
-    <p className="text-xs text-stone-500">
+    <p className="text-xs text-slate-500">
       {createdBy && `Added by ${added}${createdAt ? ` · ${formatWhen(createdAt)}` : ''}`}
       {createdBy && completedBy && ' · '}
       {completedBy && `Done by ${done}${completedAt ? ` · ${formatWhen(completedAt)}` : ''}`}
@@ -77,8 +78,8 @@ function ActivityLine({ event, showTitle }: { event: ActivityEvent; showTitle: b
     <li className="text-sm">
       <span className="font-medium">{label}</span>
       {` ${describeEvent(event)}`}
-      {showTitle && <span className="text-stone-600">{`: ${event.entityTitle}`}</span>}
-      <span className="ml-2 text-xs text-stone-500">{formatWhen(event.at)}</span>
+      {showTitle && <span className="text-slate-600">{`: ${event.entityTitle}`}</span>}
+      <span className="ml-2 text-xs text-slate-500">{formatWhen(event.at)}</span>
     </li>
   );
 }
@@ -90,7 +91,7 @@ export function ActivityList({ entityId, limit = 200 }: { entityId?: string; lim
     .filter((e) => !entityId || e.entityId === entityId)
     .sort((a, b) => b.at - a.at)
     .slice(0, limit);
-  if (events.length === 0) return <p className="text-sm text-stone-500">No activity yet.</p>;
+  if (events.length === 0) return <p className="text-sm text-slate-500">No activity yet.</p>;
   return (
     <ul className="space-y-1" aria-label="Activity">
       {events.map((e) => <ActivityLine key={e.id} event={e} showTitle={!entityId} />)}

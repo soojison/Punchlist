@@ -19,7 +19,7 @@ export default function WorkspaceSwitcher({
   return (
     <Combobox
       label="Workspace"
-      className="w-44"
+      className="w-40"
       value={activeId ?? ''}
       options={[
         ...workspaces.map((w) => ({
@@ -27,7 +27,7 @@ export default function WorkspaceSwitcher({
           label: w.name,
           hint: memberOf.has(w.id) ? undefined : 'not a member',
         })),
-        { value: MANAGE, label: 'Manage workspaces…' },
+        { value: MANAGE, label: 'Manage workspaces…', separated: true },
       ]}
       onSelect={(v) => (v === MANAGE ? onManage() : onSwitch(v))}
     />
