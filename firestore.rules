@@ -1,32 +1,52 @@
 rules_version = '2';
-// One shared workspace per id. Members (listed on workspaces/{wid}) read and write
-// everything under it. The first signed-in user creates the workspace as its only
-// member; after that only members can add others (by user id).
+// Workspaces hold the shared data. Members read and write their workspace; admins (listed in
+// config/admins, edited by hand in the console) can see and change every workspace.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/config/admins)
+        && request.auth.uid in get(/databases/$(database)/documents/config/admins).data.uids;
+    }
     function isMember(wid) {
-      return request.auth != null
+      return signedIn()
         && request.auth.uid in get(/databases/$(database)/documents/workspaces/$(wid)).data.members;
+    }
+    function canUse(wid) {
+      return isAdmin() || isMember(wid);
+    }
+
+    // Read-only for clients; change it in the console.
+    match /config/{doc} {
+      allow get: if signedIn();
     }
 
     match /workspaces/{wid} {
-      // A missing document is readable so the first user can find out they should create it.
-      allow get: if request.auth != null
-        && (resource == null || request.auth.uid in resource.data.members);
-      allow create: if request.auth != null
-        && request.resource.data.members == [request.auth.uid];
-      // Members can edit the member list and profiles but cannot remove themselves.
-      allow update: if isMember(wid)
-        && request.auth.uid in request.resource.data.members;
+      allow get: if canUse(wid);
+      // Lists must be filtered with array-contains on members (admins can list everything).
+      allow list: if isAdmin() || (signedIn() && request.auth.uid in resource.data.members);
+      allow create: if signedIn()
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.ownerId == request.auth.uid;
+      // Members edit the name, member list and profiles. Only an admin can empty the
+      // member list or change the owner.
+      allow update: if isAdmin()
+        || (isMember(wid)
+          && request.resource.data.members.size() > 0
+          && request.resource.data.get('ownerId', null) == resource.data.get('ownerId', null));
+      allow delete: if isAdmin() || (signedIn() && resource.data.get('ownerId', null) == request.auth.uid);
 
       match /{collection}/{id} {
-        allow read, write: if isMember(wid);
+        allow read, write: if canUse(wid);
       }
     }
 
-    // Data from before workspaces existed: owner can still read it for the one-time import.
+    // Data from before workspaces existed: the owner can still read it for the one-time import.
     match /users/{uid}/{document=**} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
     }
   }
 }

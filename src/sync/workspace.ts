@@ -1,88 +1,104 @@
 import {
-  arrayUnion, collection, doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, type Firestore,
+  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDocs, limit, onSnapshot, query,
+  setDoc, updateDoc, where, writeBatch, type Firestore,
 } from 'firebase/firestore';
 import type { Person } from '../domain/types';
-import { usePunchlistStore, ENTITY_COLLECTIONS } from '../store/usePunchlistStore';
+import { newId } from '../lib/id';
+import { COLLECTIONS, ENTITY_COLLECTIONS, usePunchlistStore } from '../store/usePunchlistStore';
+import {
+  parseAdmins, sortWorkspaces, toWorkspaceInfo, type WorkspaceDoc, type WorkspaceInfo,
+} from './workspaceLogic';
 
-/** One shared workspace; everyone in `members` sees and edits the same data. */
-export const WORKSPACE_ID: string = import.meta.env.VITE_WORKSPACE_ID || 'home';
+const wsRef = (db: Firestore, wid: string) => doc(db, 'workspaces', wid);
 
-export interface WorkspaceDoc {
-  members?: string[];
-  profiles?: Record<string, { name?: string; email?: string }>;
+/** Live "am I an admin" flag from config/admins (false if the document is missing or unreadable). */
+export function watchIsAdmin(db: Firestore, uid: string, cb: (isAdmin: boolean) => void): () => void {
+  return onSnapshot(
+    doc(db, 'config', 'admins'),
+    (snap) => cb(parseAdmins(snap.data()).includes(uid)),
+    () => cb(false),
+  );
 }
 
-export type Membership = 'member' | 'not-member' | 'missing';
-
-/** What the workspace document says about this user. */
-export function resolveMembership(data: WorkspaceDoc | undefined | null, uid: string): Membership {
-  if (!data) return 'missing';
-  return (data.members ?? []).includes(uid) ? 'member' : 'not-member';
-}
-
-/** Members as people; falls back to a short id when someone has no profile yet. */
-export function peopleFromWorkspace(data: WorkspaceDoc | undefined | null): Person[] {
-  if (!data) return [];
-  return (data.members ?? []).map((uid) => {
-    const p = data.profiles?.[uid];
-    return { uid, name: p?.name || p?.email?.split('@')[0] || `Member ${uid.slice(0, 4)}`, email: p?.email };
-  });
-}
-
-/** Name to show for a freshly signed-in user. */
-export const defaultName = (email: string | null | undefined, display?: string | null): string => (
-  display || email?.split('@')[0] || 'Me');
-
-const wsRef = (db: Firestore, wid = WORKSPACE_ID) => doc(db, 'workspaces', wid);
-
-/**
- * Make sure the workspace exists and this user is in it. The first person to
- * sign in creates it; everyone else must be added by a member.
- */
-export async function joinWorkspace(
+/** Workspaces I can see: all of them for an admin, otherwise the ones I belong to. */
+export function watchWorkspaces(
   db: Firestore,
-  me: Person,
-  wid = WORKSPACE_ID,
-): Promise<'member' | 'not-member'> {
-  try {
-    const snap = await getDoc(wsRef(db, wid));
-    const state = resolveMembership(snap.exists() ? (snap.data() as WorkspaceDoc) : null, me.uid);
-    if (state === 'missing') {
-      await setDoc(wsRef(db, wid), {
-        members: [me.uid],
-        profiles: { [me.uid]: { name: me.name, email: me.email ?? '' } },
-      });
-      return 'member';
-    }
-    if (state === 'member') {
-      const mine = (snap.data() as WorkspaceDoc).profiles?.[me.uid];
-      if (!mine) await updateDoc(wsRef(db, wid), { [`profiles.${me.uid}`]: { name: me.name, email: me.email ?? '' } });
-      return 'member';
-    }
-    return 'not-member';
-  } catch (err) {
-    // Rules hide the document from non-members.
-    if ((err as { code?: string }).code === 'permission-denied') return 'not-member';
-    throw err;
-  }
+  uid: string,
+  isAdmin: boolean,
+  cb: (list: WorkspaceInfo[]) => void,
+  onError: (err: Error) => void,
+): () => void {
+  const source = isAdmin
+    ? collection(db, 'workspaces')
+    : query(collection(db, 'workspaces'), where('members', 'array-contains', uid));
+  return onSnapshot(
+    source,
+    (snap) => cb(sortWorkspaces(snap.docs.map((d) => toWorkspaceInfo(d.id, d.data() as WorkspaceDoc)))),
+    onError,
+  );
 }
 
-/** Live member list. */
-export function watchPeople(db: Firestore, onPeople: (people: Person[]) => void, wid = WORKSPACE_ID): () => void {
-  return onSnapshot(wsRef(db, wid), (snap) => onPeople(peopleFromWorkspace(snap.data() as WorkspaceDoc | undefined)), () => {});
+/** Create a workspace owned by `me`; returns its id. */
+export async function createWorkspace(db: Firestore, me: Person, name: string): Promise<string> {
+  const id = newId();
+  await setDoc(wsRef(db, id), {
+    name: name.trim(),
+    ownerId: me.uid,
+    members: [me.uid],
+    profiles: { [me.uid]: { name: me.name, email: me.email ?? '' } },
+    createdAt: Date.now(),
+  });
+  return id;
 }
 
-export const addMember = (db: Firestore, uid: string, wid = WORKSPACE_ID) => (
+export const renameWorkspace = (db: Firestore, wid: string, name: string) => updateDoc(wsRef(db, wid), { name: name.trim() });
+
+export const addMember = (db: Firestore, wid: string, uid: string) => (
   updateDoc(wsRef(db, wid), { members: arrayUnion(uid.trim()) }));
 
-export const renameMe = (db: Firestore, me: Person, name: string, wid = WORKSPACE_ID) => (
-  updateDoc(wsRef(db, wid), { [`profiles.${me.uid}`]: { name: name.trim(), email: me.email ?? '' } }));
+export const removeMember = (db: Firestore, wid: string, uid: string) => (
+  updateDoc(wsRef(db, wid), { members: arrayRemove(uid), [`profiles.${uid}`]: deleteField() }));
+
+/** Set my display name in every workspace I am a member of. */
+export const renameMe = (db: Firestore, me: Person, name: string, workspaceIds: string[]) => (
+  Promise.all(workspaceIds.map((wid) => updateDoc(wsRef(db, wid), {
+    [`profiles.${me.uid}`]: { name: name.trim(), email: me.email ?? '' },
+  }))));
+
+/** Add my profile to a workspace that has none for me (e.g. I was added by user id). */
+export const ensureProfile = (db: Firestore, wid: string, me: Person) => (
+  updateDoc(wsRef(db, wid), { [`profiles.${me.uid}`]: { name: me.name, email: me.email ?? '' } }));
+
+/** Delete a workspace and all its records (Firestore does not cascade to subcollections). */
+export async function deleteWorkspace(db: Firestore, wid: string): Promise<void> {
+  // Each batch handles up to 400 deletes (the limit is 500).
+  await Promise.all(COLLECTIONS.map(async (name) => {
+    const snap = await getDocs(collection(db, 'workspaces', wid, name));
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const batch = writeBatch(db);
+      snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      // eslint-disable-next-line no-await-in-loop
+      await batch.commit();
+    }
+  }));
+  await deleteDoc(wsRef(db, wid));
+}
+
+/** True if the old per-user path (users/{uid}/...) holds any records. */
+export async function hasLegacyData(db: Firestore, uid: string): Promise<boolean> {
+  try {
+    const snaps = await Promise.all(ENTITY_COLLECTIONS.map((name) => getDocs(query(collection(db, 'users', uid, name), limit(1)))));
+    return snaps.some((s) => !s.empty);
+  } catch {
+    return false;
+  }
+}
 
 const legacyKey = (uid: string) => `punchlist:legacyImported:${uid}`;
 
 /**
  * One-time copy of data from the old per-user path (users/{uid}/...) into the
- * local store; sync then uploads it to the workspace. Existing ids are kept.
+ * local store; sync then uploads it to the open workspace. Existing ids are kept.
  */
 export async function importLegacy(db: Firestore, uid: string): Promise<void> {
   try {
@@ -102,5 +118,5 @@ export async function importLegacy(db: Firestore, uid: string): Promise<void> {
     });
     if (Object.keys(patch).length) usePunchlistStore.setState(patch);
     localStorage.setItem(legacyKey(uid), '1');
-  } catch { /* nothing to import, or rules deny it; try again next sign-in */ }
+  } catch { /* nothing to import, or rules deny it; try again next time */ }
 }

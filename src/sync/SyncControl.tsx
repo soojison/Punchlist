@@ -1,20 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User,
 } from 'firebase/auth';
-import { Cloud, CloudOff, LogOut, Users } from 'lucide-react';
+import { Cloud, CloudOff, LogOut, Settings } from 'lucide-react';
 import { getFirebase } from './firebase';
 import { startSync, useSyncStatus, type SyncStatus } from './engine';
 import AuthModal from './AuthModal';
-import PeopleModal from './PeopleModal';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
+import WorkspacesModal, { type WorkspaceActions } from './WorkspacesModal';
 import { useSession } from './session';
 import {
-  WORKSPACE_ID, addMember, defaultName, importLegacy, joinWorkspace, renameMe, watchPeople,
+  addMember, createWorkspace, deleteWorkspace, ensureProfile, hasLegacyData, importLegacy,
+  removeMember, renameMe, renameWorkspace, watchIsAdmin, watchWorkspaces,
 } from './workspace';
-import { emptyData, usePunchlistStore } from '../store/usePunchlistStore';
-import { btnSecondary } from '../components/ui';
+import { defaultName, peopleFromWorkspace, pickActiveWorkspace } from './workspaceLogic';
+import { prepareLocalData } from './localData';
+import { btnPrimary, btnSecondary } from '../components/ui';
 
-const LAST_UID_KEY = 'punchlist:lastUid';
 const LABEL: Record<SyncStatus, string> = {
   off: 'Not syncing',
   connecting: 'Connecting…',
@@ -22,42 +24,30 @@ const LABEL: Record<SyncStatus, string> = {
   synced: 'Synced',
   error: 'Sync error',
 };
-const readLastUid = () => {
-  try { return localStorage.getItem(LAST_UID_KEY); } catch { return null; }
+const chosenKey = (uid: string) => `punchlist:workspace:${uid}`;
+const readChosen = (uid: string): string | null => {
+  try { return localStorage.getItem(chosenKey(uid)); } catch { return null; }
 };
-const writeLastUid = (uid: string) => {
-  try { localStorage.setItem(LAST_UID_KEY, uid); } catch { /* storage unavailable */ }
+const writeChosen = (uid: string, wid: string) => {
+  try { localStorage.setItem(chosenKey(uid), wid); } catch { /* storage unavailable */ }
 };
-
-/**
- * If this browser holds data from a different account, let the user choose
- * between merging it into the new account or dropping it, so one person's
- * local data is never silently uploaded to another account.
- */
-function resolveAccountSwitch(uid: string): void {
-  const last = readLastUid();
-  const s = usePunchlistStore.getState();
-  const hasLocal = s.projects.length + s.distress.length + s.orders.length + s.tasks.length > 0;
-  if (last && last !== uid && hasLocal) {
-    // eslint-disable-next-line no-alert
-    const merge = window.confirm('This device has data from another account. OK = merge it into this account. Cancel = discard it and load this account\'s data.');
-    if (!merge) usePunchlistStore.setState({ ...emptyData(), activity: [] });
-  }
-  writeLastUid(uid);
-}
-
-type Access = 'checking' | 'member' | 'denied';
 
 export default function SyncControl() {
   const fb = getFirebase();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
-  const [showPeople, setShowPeople] = useState(false);
-  const [access, setAccess] = useState<Access>('checking');
+  const [showManage, setShowManage] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [legacyChecked, setLegacyChecked] = useState(false);
+  const legacyFor = useRef<string | null>(null);
+  const checking = useRef(false);
   const status = useSyncStatus((s) => s.status);
   const syncError = useSyncStatus((s) => s.error);
   const me = useSession((s) => s.me);
+  const isAdmin = useSession((s) => s.isAdmin);
+  const workspaces = useSession((s) => s.workspaces);
+  const loaded = useSession((s) => s.workspacesLoaded);
 
   useEffect(() => {
     if (!fb) return undefined;
@@ -70,44 +60,82 @@ export default function SyncControl() {
   const uid = user?.uid;
   const email = user?.email;
   const displayName = user?.displayName;
+
+  // Who am I, and am I an admin?
   useEffect(() => {
     if (!fb) return undefined;
+    const session = useSession.getState();
     if (!uid) {
-      useSession.getState().setMe(null);
-      useSession.getState().setPeople([]);
+      session.resetCloud();
       return undefined;
     }
+    session.setMe({ uid, name: defaultName(email, displayName), email: email ?? undefined });
+    setChosen(readChosen(uid));
+    const stop = watchIsAdmin(fb.db, uid, (admin) => useSession.getState().setAdmin(admin));
+    return () => { stop(); useSession.getState().resetCloud(); };
+  }, [fb, uid, email, displayName]);
+
+  // Workspaces I can open (re-subscribes when the admin flag arrives).
+  useEffect(() => {
+    if (!fb || !uid) return undefined;
+    return watchWorkspaces(
+      fb.db,
+      uid,
+      isAdmin,
+      (list) => useSession.getState().setWorkspaces(list),
+      (err) => useSyncStatus.getState().setStatus('error', err.message),
+    );
+  }, [fb, uid, isAdmin]);
+
+  const activeId = useMemo(() => pickActiveWorkspace(workspaces, chosen), [workspaces, chosen]);
+
+  // Sync the open workspace. React runs the previous cleanup (stopping the old sync) before this
+  // body, so local data is only swapped once nothing is writing to the old workspace.
+  useEffect(() => {
+    if (!fb || !uid || !activeId) return undefined;
+    prepareLocalData(activeId);
     let cancelled = false;
     let stop = () => {};
-    const me = { uid, name: defaultName(email, displayName), email: email ?? undefined };
-    setAccess('checking');
-    joinWorkspace(fb.db, me).then(async (state) => {
-      if (cancelled) return;
-      if (state === 'not-member') {
-        setAccess('denied');
-        return;
+    (async () => {
+      if (legacyFor.current === activeId) {
+        await importLegacy(fb.db, uid);
+        legacyFor.current = null;
       }
-      resolveAccountSwitch(uid);
-      await importLegacy(fb.db, uid);
-      if (cancelled) return;
-      const session = useSession.getState();
-      session.setMe(me);
-      const stopPeople = watchPeople(fb.db, (people) => {
-        session.setPeople(people);
-        const mine = people.find((p) => p.uid === uid);
-        if (mine) session.setMe({ ...me, name: mine.name });
-      });
-      const stopSync = startSync(fb.db, WORKSPACE_ID);
-      stop = () => { stopPeople(); stopSync(); };
-      setAccess('member');
-    }).catch((err) => useSyncStatus.getState().setStatus('error', err instanceof Error ? err.message : 'Sync failed'));
-    return () => {
-      cancelled = true;
-      stop();
-      useSession.getState().setMe(null);
-      useSession.getState().setPeople([]);
-    };
-  }, [fb, uid, email, displayName]);
+      if (!cancelled) stop = startSync(fb.db, activeId);
+    })();
+    return () => { cancelled = true; stop(); };
+  }, [fb, uid, activeId]);
+
+  // People of the open workspace, for assignment and "who did it".
+  useEffect(() => {
+    if (!fb) return;
+    const session = useSession.getState();
+    const ws = workspaces.find((w) => w.id === activeId);
+    const people = peopleFromWorkspace(ws);
+    session.setPeople(people);
+    const mine = people.find((p) => p.uid === uid);
+    const current = session.me;
+    if (mine && current && current.name !== mine.name) session.setMe({ ...current, name: mine.name });
+    if (fb && ws && current && ws.members.includes(current.uid) && !ws.profiles[current.uid]) {
+      ensureProfile(fb.db, ws.id, current).catch(() => {});
+    }
+  }, [fb, workspaces, activeId, uid]);
+
+  // Nothing to open: bring old per-user data into a first workspace, or show an empty state.
+  useEffect(() => {
+    if (!fb || !uid || !me || !loaded || workspaces.length > 0 || checking.current) return;
+    checking.current = true;
+    hasLegacyData(fb.db, uid).then(async (has) => {
+      if (has) {
+        const id = await createWorkspace(fb.db, me, 'My workspace');
+        legacyFor.current = id;
+        writeChosen(uid, id);
+        setChosen(id);
+      } else {
+        setLegacyChecked(true);
+      }
+    }).catch(() => setLegacyChecked(true)).finally(() => { checking.current = false; });
+  }, [fb, uid, me, loaded, workspaces.length]);
 
   if (!fb || !ready) return null;
   if (!user) {
@@ -127,21 +155,54 @@ export default function SyncControl() {
       </>
     );
   }
-  if (access === 'denied') {
+
+  const switchTo = (wid: string) => {
+    writeChosen(user.uid, wid);
+    setChosen(wid);
+  };
+  const memberOf = new Set(workspaces.filter((w) => w.members.includes(user.uid)).map((w) => w.id));
+  const actions: WorkspaceActions = {
+    create: async (name) => {
+      if (!me) return;
+      const id = await createWorkspace(fb.db, me, name);
+      switchTo(id);
+    },
+    rename: (wid, name) => renameWorkspace(fb.db, wid, name),
+    remove: (wid) => deleteWorkspace(fb.db, wid),
+    addMember: (wid, id) => addMember(fb.db, wid, id),
+    removeMember: (wid, id) => removeMember(fb.db, wid, id),
+    renameMe: (name) => (me ? renameMe(fb.db, me, name, Array.from(memberOf)) : Promise.resolve()),
+    switchTo,
+  };
+  const modal = showManage && me && (
+    <WorkspacesModal
+      me={me}
+      isAdmin={isAdmin}
+      workspaces={workspaces}
+      activeId={activeId}
+      actions={actions}
+      onClose={() => setShowManage(false)}
+    />
+  );
+
+  if (loaded && workspaces.length === 0 && legacyChecked) {
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-700">
+      <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
         <span>
-          You are not in this workspace yet. Ask an existing member to add your user id:
+          You have no workspace yet. Create one, or ask someone to add your user id:
           {' '}
           <code className="rounded bg-stone-100 px-1 text-stone-800">{user.uid}</code>
         </span>
         <button type="button" className={btnSecondary} onClick={() => navigator.clipboard?.writeText(user.uid)}>Copy id</button>
+        <button type="button" className={btnPrimary} onClick={() => setShowManage(true)}>Create workspace</button>
         <button type="button" className={btnSecondary} onClick={() => signOut(fb.auth)} aria-label="Sign out">
           <LogOut size={14} aria-hidden />
         </button>
+        {modal}
       </div>
     );
   }
+
   return (
     <div className="flex items-center gap-2 text-sm">
       <span
@@ -152,19 +213,22 @@ export default function SyncControl() {
         <Cloud size={14} aria-hidden />
         {LABEL[status]}
       </span>
-      <button type="button" className={btnSecondary} onClick={() => setShowPeople(true)} aria-label="People">
-        <Users size={14} aria-hidden />
+      {workspaces.length > 0 && (
+        <WorkspaceSwitcher
+          workspaces={workspaces}
+          activeId={activeId}
+          memberOf={memberOf}
+          onSwitch={switchTo}
+          onManage={() => setShowManage(true)}
+        />
+      )}
+      <button type="button" className={btnSecondary} onClick={() => setShowManage(true)} aria-label="Manage workspaces">
+        <Settings size={14} aria-hidden />
       </button>
       <button type="button" className={btnSecondary} onClick={() => signOut(fb.auth)} aria-label="Sign out">
         <LogOut size={14} aria-hidden />
       </button>
-      {showPeople && me && (
-        <PeopleModal
-          onClose={() => setShowPeople(false)}
-          onAdd={(id) => addMember(fb.db, id)}
-          onRename={(name) => renameMe(fb.db, me, name)}
-        />
-      )}
+      {modal}
     </div>
   );
 }
