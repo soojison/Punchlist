@@ -12,12 +12,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon-192.png', 'icon-512.png'],
+      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'Punchlist',
         short_name: 'Punchlist',
         description: 'Home project, order and friction manager.',
-        theme_color: '#b45309',
+        theme_color: '#4f46e5',
         background_color: '#fafaf9',
         display: 'standalone',
         start_url: base,

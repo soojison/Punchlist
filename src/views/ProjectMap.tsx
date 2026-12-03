@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
 import { getProjectSteps } from '../store/selectors';
-import { tasksWaitingOnOrder } from '../domain/engine/unlocks';
+import { isOrderUsed, tasksWaitingOnOrder } from '../domain/engine/unlocks';
 import { completeTaskWithToast } from '../lib/actions';
 import { useToast } from '../components/toast';
 import { DISTRESS_LABEL } from '../components/Badges';
@@ -75,7 +75,12 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
   }), [projects, distress, orders, tasks]);
   const steps = useMemo(() => getProjectSteps(data, scope), [data, scope]);
   const dragStep = steps.find((x) => x.task.id === dragId)?.step;
-  const projectOrders = orders.filter((o) => orderInProject(o, scope));
+  // Parts that arrived and whose steps are all done sink to the bottom.
+  const projectOrders = useMemo(() => {
+    const mine = orders.filter((o) => orderInProject(o, scope));
+    const used = (o: (typeof orders)[number]) => isOrderUsed(o, tasks);
+    return [...mine.filter((o) => !used(o)), ...mine.filter(used)];
+  }, [orders, tasks, scope]);
   const openCount = useMemo(() => {
     const counts = new Map<string, number>();
     tasks.forEach((t) => { if (t.projectId && !t.completed) counts.set(t.projectId, (counts.get(t.projectId) ?? 0) + 1); });
@@ -251,8 +256,9 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
             <ul className="space-y-2">
               {projectOrders.map((o) => {
                 const waiting = tasksWaitingOnOrder(o.id, tasks);
+                const used = isOrderUsed(o, tasks);
                 return (
-                  <li key={o.id} className="cursor-pointer space-y-1 rounded-lg border border-slate-200/80 bg-slate-50/60 p-3" {...openOnClick('order', o.id)}>
+                  <li key={o.id} className={`cursor-pointer space-y-1 rounded-lg border border-slate-200/80 bg-slate-50/60 p-3 ${used ? 'opacity-60' : ''}`} {...openOnClick('order', o.id)}>
                     <div className="flex flex-wrap items-center gap-2">
                       <StoreBadge store={o.store} storeName={o.storeName} />
                       <button type="button" className="text-left text-xs font-semibold text-slate-800 hover:underline" onClick={() => useDrawerStore.getState().open('order', o.id)}>{o.name}</button>
@@ -264,6 +270,7 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
                         </span>
                       )}
                       <span className="ml-auto flex items-center gap-1">
+                        {used && <Badge tone="emerald">Used</Badge>}
                         <button type="button" aria-label={`Delete ${o.name}`} onClick={() => deleteOrderWithConfirm(o.id)} className="p-1 text-slate-400 hover:text-red-700">
                           <Trash2 size={16} aria-hidden />
                         </button>

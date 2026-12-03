@@ -80,3 +80,21 @@ describe('header', () => {
     expect(screen.getByText('Punchlist')).toBeInTheDocument();
   });
 });
+
+describe('used parts', () => {
+  it('sinks a delivered part whose steps are all done to the bottom, marked Used', () => {
+    const pid = s().addProject({ title: 'Hang art' });
+    const used = s().addOrder({ projectId: pid, name: 'Hooks', status: 'Delivered' })!;
+    const waiting = s().addOrder({ projectId: pid, name: 'Frame', status: 'Ordered' })!;
+    const spare = s().addOrder({ projectId: pid, name: 'Spare nails', status: 'Delivered' })!;
+    const t = s().addTask({ projectId: pid, title: 'Mount hooks', blockedByOrderIds: [used] })!;
+    s().addTask({ projectId: pid, title: 'Hang frame', blockedByOrderIds: [waiting] });
+    act(() => s().toggleTask(t));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
+    const names = screen.getAllByRole('button', { name: /^(Hooks|Frame|Spare nails)$/ }).map((b) => b.textContent);
+    expect(names).toEqual(['Frame', 'Spare nails', 'Hooks']);
+    expect(screen.getAllByText('Used')).toHaveLength(1);
+    expect(spare).toBeTruthy();
+  });
+});
