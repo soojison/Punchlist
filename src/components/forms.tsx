@@ -216,6 +216,7 @@ export function AddOrderForm({ projectId: fixedProject, onDone }: TaskFormProps)
   const [status, setStatus] = useState<OrderStatus>('Needed');
   const [expected, setExpected] = useState('');
   const [tags, setTags] = useState('');
+  const [notes, setNotes] = useState('');
   const [shared, setShared] = useState<string[]>([]);
   const otherProjects = projects.filter((p) => p.id !== projectId);
 
@@ -230,6 +231,7 @@ export function AddOrderForm({ projectId: fixedProject, onDone }: TaskFormProps)
       alsoUsedIn: shared,
       status,
       expectedDeliveryDate: expected || null,
+      notes,
       tags: parseTagInput(tags),
     });
     useToast.getState().show('Order added', name.trim());
@@ -238,6 +240,7 @@ export function AddOrderForm({ projectId: fixedProject, onDone }: TaskFormProps)
     setShared([]);
     setExpected('');
     setTags('');
+    setNotes('');
     onDone?.();
   };
 
@@ -282,6 +285,9 @@ export function AddOrderForm({ projectId: fixedProject, onDone }: TaskFormProps)
           ))}
         </fieldset>
       )}
+      <Field label="Notes (optional)">
+        <textarea className={inputCls} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Size, quantity, things to watch out for…" />
+      </Field>
       <Field label="Tags">
         <input className={inputCls} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="electrical" />
       </Field>

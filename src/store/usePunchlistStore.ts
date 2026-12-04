@@ -47,6 +47,7 @@ export interface NewOrderInput {
   status?: OrderStatus;
   expectedDeliveryDate?: DateString | null;
   trackingUrl?: string;
+  notes?: string;
   tags?: string[];
 }
 
@@ -395,7 +396,7 @@ export const usePunchlistStore = create<PunchlistState>()(
       },
 
       addOrder: ({
-        projectId, name, store = 'Other', storeName, alsoUsedIn = [], status = 'Needed', expectedDeliveryDate = null, trackingUrl, tags = [],
+        projectId, name, store = 'Other', storeName, alsoUsedIn = [], status = 'Needed', expectedDeliveryDate = null, trackingUrl, notes, tags = [],
       }) => {
         const known = new Set(get().projects.map((p) => p.id));
         if (projectId !== null && !known.has(projectId)) return null;
@@ -411,6 +412,7 @@ export const usePunchlistStore = create<PunchlistState>()(
           deliveredDate: status === 'Delivered' ? todayISO() : null,
           returnByDate: null,
           trackingUrl: trackingUrl || undefined,
+          notes: notes?.trim() || undefined,
           tags: normalizeTags(tags),
         };
         set((s) => ({ orders: [...s.orders, order] }));

@@ -70,6 +70,7 @@ function OrderCard({ data, today }: { data: OrderCardData; today: string }) {
             <p className="mt-0.5 text-xs font-medium text-slate-500">
               {orderProjects.length > 0 ? `For: ${orderProjects.map((p) => p.title).join(' · ')}` : 'No project yet'}
             </p>
+            {order.notes?.trim() && <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-slate-600" data-testid="order-note">{order.notes}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {!delivered && !isReturn && (

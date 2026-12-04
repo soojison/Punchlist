@@ -282,6 +282,7 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
                     {o.status !== 'Needs Return' && o.status !== 'Returned' && (
                       <OrderStepper id={o.id} name={o.name} status={o.status} compact />
                     )}
+                    {o.notes?.trim() && <p className="line-clamp-2 whitespace-pre-line text-[11px] text-slate-600" data-testid="order-note">{o.notes}</p>}
                     {waiting.length > 0 && <p className="text-xs text-slate-600">{`Needed by: ${waiting.map((t) => t.title).join(' · ')}`}</p>}
                   </li>
                 );
