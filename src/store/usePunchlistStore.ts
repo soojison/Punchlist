@@ -540,7 +540,7 @@ export const usePunchlistStore = create<PunchlistState>()(
       },
 
       toggleTask: (id) => set((s) => {
-        const tasks = s.tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t));
+        const tasks = s.tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed, inProgress: false } : t));
         return { tasks, orders: closeReturnedOrder({ tasks, orders: s.orders }, id) };
       }),
 

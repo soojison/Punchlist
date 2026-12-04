@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Plus, X } from 'lucide-react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
-import { getDependencies, wouldCreateCycle } from '../domain/engine/blocking';
+import { getDependencies, isReady, wouldCreateCycle } from '../domain/engine/blocking';
 import { downstreamOfTask } from '../domain/engine/unlocks';
 import type { Effort, Priority, Subtask } from '../domain/types';
 import { newId } from '../lib/id';
@@ -96,6 +96,7 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
       <DetailHeader
         crumb={project ? { label: project.title, onClick: () => open('project', project.id) } : undefined}
         actions={[
+          ...(task.completed || !isReady(task, tasks, orders) ? [] : [{ label: task.inProgress ? 'Pause' : 'Start working', onClick: () => patch({ inProgress: !task.inProgress }) }]),
           { label: task.completed ? 'Reopen' : 'Mark Done', onClick: () => { toggleTask(id); useDrawerStore.getState().markSaved(); } },
           { label: 'Delete', tone: 'danger', onClick: () => { deleteTaskWithConfirm(id); } },
         ]}

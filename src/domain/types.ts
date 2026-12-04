@@ -140,6 +140,8 @@ export interface Task extends Attributed {
   blockedByTaskIds: string[];
   blockedByOrderIds: string[];
   completed: boolean;
+  /** Being worked on over several days: counts as started, so its parts are not "sitting". */
+  inProgress?: boolean;
   completedBy?: string;
   completedAt?: number;
   /** User id of whoever is responsible for it; absent = unassigned. */

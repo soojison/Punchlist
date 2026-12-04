@@ -24,7 +24,8 @@ export function getSittingItems(
   ctx.orders.forEach((order) => {
     if (order.status !== 'Delivered') return;
     const waitingTasks = tasksWaitingOnOrder(order.id, ctx.tasks);
-    if (waitingTasks.length === 0) return;
+    // Work already underway on any waiting task means the box is no longer idle.
+    if (waitingTasks.length === 0 || waitingTasks.some((t) => t.inProgress)) return;
     const daysSitting = daysBetween(order.deliveredDate ?? ctx.today, ctx.today);
     if (daysSitting < minDays) return;
     const ready = waitingTasks

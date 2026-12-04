@@ -39,6 +39,7 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
   const tasks = usePunchlistStore((s) => s.tasks);
   const activeTags = usePunchlistStore((s) => s.activeTags);
   const toggleTag = usePunchlistStore((s) => s.toggleTagFilter);
+  const updateTask = usePunchlistStore((s) => s.updateTask);
   const loadSample = usePunchlistStore((s) => s.loadSample);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [who, setWho] = useState<Who>('everyone');
@@ -220,6 +221,7 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
                         {`Score ${score.total}`}
                       </Badge>
                     )}
+                    {task.inProgress && <Badge tone="sky">In progress</Badge>}
                     <EffortPill effort={task.effort} />
                     <PriorityBadge priority={task.priority} />
                     <AssigneeChip uid={task.assigneeId} />
@@ -234,6 +236,16 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
                     </span>
                   )}
                   {task.isReturnTask && <span className="font-medium text-red-700">Return</span>}
+                  {!blocked && (
+                    <button
+                      type="button"
+                      aria-pressed={!!task.inProgress}
+                      onClick={(e) => { e.stopPropagation(); updateTask(task.id, { inProgress: !task.inProgress }); }}
+                      className="font-semibold text-indigo-600 hover:text-indigo-800"
+                    >
+                      {task.inProgress ? 'Pause' : 'Start working'}
+                    </button>
+                  )}
                   {unlocks > 0 && (
                     <span className="inline-flex items-center gap-1 font-medium text-amber-700">
                       <Unlock size={12} aria-hidden />

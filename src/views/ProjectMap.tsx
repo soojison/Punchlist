@@ -333,8 +333,8 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
                     <button type="button" className={`text-left text-xs font-semibold hover:underline ${task.completed ? 'text-slate-400 line-through' : 'text-slate-900'}`} onClick={() => useDrawerStore.getState().open('task', task.id)}>{task.title}</button>
                     <EffortPill effort={task.effort} />
                     <PriorityBadge priority={task.priority} />
-                    <Badge tone={task.completed ? 'emerald' : ready ? 'indigo' : 'red'}>
-                      {task.completed ? 'Done' : ready ? 'Ready' : 'Blocked'}
+                    <Badge tone={task.completed ? 'emerald' : task.inProgress ? 'sky' : ready ? 'indigo' : 'red'}>
+                      {task.completed ? 'Done' : task.inProgress ? 'In progress' : ready ? 'Ready' : 'Blocked'}
                     </Badge>
                     <span className="ml-auto flex items-center">
                       <button type="button" aria-label={`Move ${task.title} up`} disabled={firstInStep} onClick={() => moveTaskBy(task.id, -1)} className="p-1 text-slate-400 hover:text-slate-800 disabled:opacity-30">
