@@ -10,6 +10,8 @@ import Toaster from './components/Toaster';
 import Badge, { type BadgeTone } from './components/Badge';
 import SyncControl from './sync/SyncControl';
 import ItemDrawer from './drawer/ItemDrawer';
+import FocusMode from './focus/FocusMode';
+import { useDrawerStore } from './drawer/useDrawerStore';
 import ActionQueue from './views/ActionQueue';
 import OrdersView from './views/OrdersView';
 import DistressLog from './views/DistressLog';
@@ -43,6 +45,7 @@ export default function App() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [ordersFilter, setOrdersFilter] = useState<OrderFilter>('all');
   const [quickAdd, setQuickAdd] = useState<QuickAddInitial | null>(null);
+  const focusTaskId = useDrawerStore((s) => s.focusTaskId);
   const projects = usePunchlistStore((s) => s.projects);
   const distress = usePunchlistStore((s) => s.distress);
   const orders = usePunchlistStore((s) => s.orders);
@@ -161,6 +164,7 @@ export default function App() {
         {view === 'activity' && <ActivityView />}
       </main>
       <ItemDrawer />
+      {focusTaskId && <FocusMode key={focusTaskId} id={focusTaskId} />}
       <Toaster />
       {quickAdd && <QuickAddModal initial={quickAdd} onClose={() => setQuickAdd(null)} />}
     </div>

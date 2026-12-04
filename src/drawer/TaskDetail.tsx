@@ -17,6 +17,7 @@ import {
 } from './fields';
 import { useDrawerStore } from './useDrawerStore';
 import { deleteTaskWithConfirm } from '../lib/deleteWithConfirm';
+import { startFocus } from '../lib/actions';
 
 export default function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const task = usePunchlistStore((s) => s.tasks.find((t) => t.id === id));
@@ -96,6 +97,7 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
       <DetailHeader
         crumb={project ? { label: project.title, onClick: () => open('project', project.id) } : undefined}
         actions={[
+          ...(task.completed ? [] : [{ label: 'Focus', onClick: () => startFocus(id) }]),
           ...(task.completed || !isReady(task, tasks, orders) ? [] : [{ label: task.inProgress ? 'Pause' : 'Start working', onClick: () => patch({ inProgress: !task.inProgress }) }]),
           { label: task.completed ? 'Reopen' : 'Mark Done', onClick: () => { toggleTask(id); useDrawerStore.getState().markSaved(); } },
           { label: 'Delete', tone: 'danger', onClick: () => { deleteTaskWithConfirm(id); } },
@@ -180,7 +182,7 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
         <Section title="Checklist">
           <ul className="space-y-1">
             {subtasks.map((s) => (
-              <li key={s.id} className="flex items-center gap-2">
+              <li key={s.id} className="flex items-start gap-2">
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-indigo-600"
@@ -190,6 +192,8 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
                 />
                 <TextField
                   label="Checklist item"
+                  multiline
+                  rows={Math.max(1, Math.ceil(s.text.length / 34))}
                   value={s.text}
                   onSave={(v) => { if (v.trim()) setSubtasks((l) => l.map((x) => (x.id === s.id ? { ...x, text: v.trim() } : x))); }}
                   className={`${inputCls} ${s.done ? 'text-slate-400 line-through' : ''}`}

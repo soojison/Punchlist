@@ -45,13 +45,15 @@ interface TextFieldProps {
   label: string;
   className?: string;
   multiline?: boolean;
+  /** Visible lines when multiline. */
+  rows?: number;
   placeholder?: string;
   type?: string;
 }
 
 /** Text input/textarea that autosaves (debounced + on blur). */
 export function TextField({
-  value, onSave, label, className = inputCls, multiline, placeholder, type = 'text',
+  value, onSave, label, className = inputCls, multiline, placeholder, type = 'text', rows = 3,
 }: TextFieldProps) {
   const f = useAutosave(value, onSave);
   const common = {
@@ -62,7 +64,7 @@ export function TextField({
     onBlur: f.onBlur,
   };
   return multiline
-    ? <textarea {...common} rows={3} onChange={(e) => f.onChange(e.target.value)} />
+    ? <textarea {...common} rows={rows} onChange={(e) => f.onChange(e.target.value)} />
     : <input {...common} type={type} onChange={(e) => f.onChange(e.target.value)} />;
 }
 

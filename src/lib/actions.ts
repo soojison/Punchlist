@@ -2,8 +2,17 @@ import { usePunchlistStore } from '../store/usePunchlistStore';
 import { isReady } from '../domain/engine/blocking';
 import { useToast } from '../components/toast';
 import type { OrderStatus } from '../domain/types';
+import { useDrawerStore } from '../drawer/useDrawerStore';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Open full-screen focus mode for a task; a ready, unfinished task is also marked in progress. */
+export function startFocus(id: string): void {
+  const { tasks, orders, updateTask } = usePunchlistStore.getState();
+  const task = tasks.find((t) => t.id === id);
+  if (task && !task.completed && !task.inProgress && isReady(task, tasks, orders)) updateTask(id, { inProgress: true });
+  useDrawerStore.getState().openFocus(id);
+}
 
 /** Ids of the tasks that are ready right now. */
 const readyIds = (): Set<string> => {

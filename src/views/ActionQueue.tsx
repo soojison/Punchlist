@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, Box, CheckCircle2, HeartPulse, Lock, SlidersHorizontal, Sparkles, Trash2, Unlock,
+  AlertTriangle, Box, Maximize2, CheckCircle2, HeartPulse, Lock, SlidersHorizontal, Sparkles, Trash2, Unlock,
 } from 'lucide-react';
 import { deleteTaskWithConfirm } from '../lib/deleteWithConfirm';
 import { usePunchlistStore } from '../store/usePunchlistStore';
@@ -8,7 +8,7 @@ import {
   getActionQueue, getAlerts, getSittingBoxes, type QueueSort,
 } from '../store/selectors';
 import { todayISO } from '../lib/date';
-import { completeTaskWithToast } from '../lib/actions';
+import { completeTaskWithToast, startFocus } from '../lib/actions';
 import {
   BlockerPill, DISTRESS_LABEL, EffortPill, PriorityBadge,
 } from '../components/Badges';
@@ -244,6 +244,16 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
                       className="font-semibold text-indigo-600 hover:text-indigo-800"
                     >
                       {task.inProgress ? 'Pause' : 'Start working'}
+                    </button>
+                  )}
+                  {!blocked && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); startFocus(task.id); }}
+                      className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-800"
+                    >
+                      <Maximize2 size={12} aria-hidden />
+                      Focus
                     </button>
                   )}
                   {unlocks > 0 && (
