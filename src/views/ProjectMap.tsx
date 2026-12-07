@@ -13,7 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
-import { getProjectSteps } from '../store/selectors';
+import { effectiveTags, getProjectSteps, projectMatchesTags } from '../store/selectors';
 import { isOrderUsed, tasksWaitingOnOrder } from '../domain/engine/unlocks';
 import { isParked } from '../domain/engine/parking';
 import { todayISO } from '../lib/date';
@@ -31,7 +31,7 @@ import {
 import { AddOrderForm, AddTaskForm } from '../components/forms';
 import AddExisting from '../components/AddExisting';
 import { btnDanger, btnPrimary, card, inputCls } from '../components/ui';
-import { parseTagInput } from '../lib/tags';
+import { matchesTags, parseTagInput } from '../lib/tags';
 import { orderInProject, orderProjectIds } from '../domain/orders';
 import { openOnClick, useDrawerStore } from '../drawer/useDrawerStore';
 import { deleteOrderWithConfirm, deleteProjectWithConfirm, deleteTaskWithConfirm } from '../lib/deleteWithConfirm';
@@ -67,6 +67,8 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
   const linkDistress = usePunchlistStore((s) => s.linkDistress);
   const moveTask = usePunchlistStore((s) => s.moveTask);
   const moveTaskBy = usePunchlistStore((s) => s.moveTaskBy);
+  const activeTags = usePunchlistStore((s) => s.activeTags);
+  const clearTagFilter = usePunchlistStore((s) => s.clearTagFilter);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
@@ -74,8 +76,40 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
   const [newTags, setNewTags] = useState('');
 
   // The inbox holds tasks and orders that are not in a project yet.
-  const inbox = projectId === INBOX || projects.length === 0;
-  const project = inbox ? undefined : (projects.find((p) => p.id === projectId) ?? projects[0]);
+  // Active tag filters narrow the list to projects with something matching.
+  const visibleProjects = useMemo(
+    () => projects.filter((p) => projectMatchesTags({
+      projects, distress, orders, tasks,
+    }, p.id, activeTags)),
+    [projects, distress, orders, tasks, activeTags],
+  );
+  const inboxMatches = useMemo(
+    () => projectMatchesTags({
+      projects, distress, orders, tasks,
+    }, null, activeTags),
+    [projects, distress, orders, tasks, activeTags],
+  );
+  // Finished projects go under a divider so the list is the work still to do.
+  const ongoingProjects = visibleProjects.filter((p) => p.status !== 'Completed');
+  const finishedProjects = visibleProjects.filter((p) => p.status === 'Completed');
+  const inbox = projectId === INBOX || visibleProjects.length === 0;
+  const project = inbox ? undefined : (visibleProjects.find((p) => p.id === projectId) ?? ongoingProjects[0] ?? visibleProjects[0]);
+  // Shown on desktop, folded on phones; always shown while one of them is the open project.
+  const [finishedChoice, setFinishedChoice] = useState<boolean | null>(null);
+  const finishedOpen = (finishedChoice ?? isDesktop()) || project?.status === 'Completed';
+  const projectItem = (p: (typeof projects)[number]) => (
+    <li key={p.id} className="shrink-0 md:min-w-0 md:shrink">
+      <button
+        type="button"
+        aria-current={project?.id === p.id ? 'true' : undefined}
+        onClick={() => onSelect(p.id)}
+        className={`${sideItem} ${project?.id === p.id ? sideActive : sideIdle}`}
+      >
+        <span className="truncate">{p.title}</span>
+        {(openCount.get(p.id) ?? 0) > 0 && <span className="text-xs opacity-70">{openCount.get(p.id)}</span>}
+      </button>
+    </li>
+  );
   const scope: string | null = project ? project.id : null;
   const foldKey = scope ?? INBOX;
   // Per project: has the person opened or folded the parts list? Unset means the default (open on desktop, folded on phones).
@@ -92,14 +126,19 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
   const data = useMemo(() => ({
     projects, distress, orders, tasks,
   }), [projects, distress, orders, tasks]);
-  const steps = useMemo(() => getProjectSteps(data, scope), [data, scope]);
+  const allSteps = useMemo(() => getProjectSteps(data, scope), [data, scope]);
+  // Only what matches the active tags; step numbers stay those of the whole project.
+  const steps = useMemo(
+    () => allSteps.filter(({ task }) => matchesTags(effectiveTags(task, projects), activeTags)),
+    [allSteps, projects, activeTags],
+  );
   const dragStep = steps.find((x) => x.task.id === dragId)?.step;
   // Parts that arrived and whose steps are all done sink to the bottom.
   const projectOrders = useMemo(() => {
-    const mine = orders.filter((o) => orderInProject(o, scope));
+    const mine = orders.filter((o) => orderInProject(o, scope) && matchesTags(effectiveTags(o, projects), activeTags));
     const used = (o: (typeof orders)[number]) => isOrderUsed(o, tasks);
     return [...mine.filter((o) => !used(o)), ...mine.filter(used)];
-  }, [orders, tasks, scope]);
+  }, [orders, tasks, scope, projects, activeTags]);
   const openCount = useMemo(() => {
     const counts = new Map<string, number>();
     tasks.forEach((t) => { if (t.projectId && !t.completed) counts.set(t.projectId, (counts.get(t.projectId) ?? 0) + 1); });
@@ -123,9 +162,25 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
         <h1 id="map-h" className="text-base font-bold text-slate-900">Projects &amp; Critical Path Dependencies</h1>
         <p className="mt-0.5 text-xs text-slate-500">Visualize how incoming parts and prerequisite steps unlock the finish line for each project.</p>
       </div>
+      {activeTags.length > 0 && (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs text-indigo-900">
+          <span>{`Showing only projects, tasks and parts tagged ${activeTags.join(', ')}.`}</span>
+          <button type="button" className="font-semibold underline" onClick={clearTagFilter}>Show everything</button>
+        </p>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6">
         <aside aria-label="Projects" className="space-y-3 md:sticky md:top-4 md:self-start md:rounded-xl md:border md:border-slate-200/90 md:bg-white md:p-2 md:shadow-sm">
+          <form onSubmit={create} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
+            <input aria-label="New project name" className={inputCls} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="+ New Project" />
+            {newTitle.trim() && (
+              <>
+                <input aria-label="New project tags" className={inputCls} value={newTags} onChange={(e) => setNewTags(e.target.value)} placeholder="tags (optional)" />
+                <button type="submit" className={`${btnPrimary} w-full`}>Create</button>
+              </>
+            )}
+          </form>
           <ul className="flex flex-wrap gap-2 md:flex-col md:flex-nowrap">
+            {(activeTags.length === 0 || inboxMatches) && (
             <li className="shrink-0 md:min-w-0 md:shrink">
               <button
                 type="button"
@@ -137,29 +192,27 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
                 {inboxCount > 0 && <span className="text-xs opacity-70">{inboxCount}</span>}
               </button>
             </li>
-            {projects.map((p) => (
-              <li key={p.id} className="shrink-0 md:min-w-0 md:shrink">
-                <button
-                  type="button"
-                  aria-current={project?.id === p.id ? 'true' : undefined}
-                  onClick={() => onSelect(p.id)}
-                  className={`${sideItem} ${project?.id === p.id ? sideActive : sideIdle}`}
-                >
-                  <span className="truncate">{p.title}</span>
-                  {(openCount.get(p.id) ?? 0) > 0 && <span className="text-xs opacity-70">{openCount.get(p.id)}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <form onSubmit={create} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
-            <input aria-label="New project name" className={inputCls} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="+ New Project" />
-            {newTitle.trim() && (
-              <>
-                <input aria-label="New project tags" className={inputCls} value={newTags} onChange={(e) => setNewTags(e.target.value)} placeholder="tags (optional)" />
-                <button type="submit" className={`${btnPrimary} w-full`}>Create</button>
-              </>
             )}
-          </form>
+            {ongoingProjects.map((p) => projectItem(p))}
+          </ul>
+          {finishedProjects.length > 0 && (
+            <div className="border-t border-slate-200 pt-2">
+              <button
+                type="button"
+                aria-expanded={finishedOpen}
+                onClick={() => setFinishedChoice(!finishedOpen)}
+                className="flex w-full items-center gap-1 rounded px-2 py-1 text-left text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600"
+              >
+                {finishedOpen ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                {`Completed (${finishedProjects.length})`}
+              </button>
+              {finishedOpen && (
+                <ul aria-label="Completed projects" className="mt-1 flex flex-wrap gap-2 md:flex-col md:flex-nowrap">
+                  {finishedProjects.map((p) => projectItem(p))}
+                </ul>
+              )}
+            </div>
+          )}
         </aside>
 
         <div className="min-w-0 space-y-4">
@@ -336,7 +389,7 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
               <ArrowRight size={14} aria-hidden />
               2. Execution Sequence &amp; Dependencies
             </h2>
-            {steps.length === 0 && <p className="text-xs italic text-slate-400">No tasks yet.</p>}
+            {steps.length === 0 && <p className="text-xs italic text-slate-400">{allSteps.length === 0 ? 'No tasks yet.' : 'No tasks match these tags.'}</p>}
             <ol className="space-y-2">
               {steps.map(({
                 task, step, stepSize, firstInStep, lastInStep, dependencies, ready,

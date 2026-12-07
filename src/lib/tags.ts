@@ -3,6 +3,8 @@ export type TagGroup = 'room' | 'trade' | 'action' | 'other';
 const ROOM_TAGS = [
   '#entryway', '#office', '#kitchen', '#bedroom', '#bathroom',
   '#living-room', '#garage', '#outdoor', '#basement', '#laundry',
+  '#attic', '#hallway', '#dining-room', '#closet', '#pantry', '#mudroom',
+  '#porch', '#patio', '#deck', '#yard', '#stairs', '#crawlspace',
 ];
 const TRADE_TAGS = [
   '#electrical', '#assembly', '#plumbing', '#woodworking', '#painting',
@@ -33,11 +35,31 @@ export function parseTagInput(raw: string): string[] {
   return normalizeTags(raw.split(/[,\s]+/));
 }
 
-export function tagGroup(tag: string): TagGroup {
+/** Short names for the filter rows and the category picker. */
+export const TAG_ROW_LABEL: Record<TagGroup, string> = {
+  room: 'Room',
+  trade: 'Work',
+  action: 'Action',
+  other: 'Item',
+};
+
+/** The category a tag gets when nobody has chosen one. */
+export function defaultTagGroup(tag: string): TagGroup {
   if (ROOM_TAGS.includes(tag)) return 'room';
   if (TRADE_TAGS.includes(tag)) return 'trade';
   if (ACTION_TAGS.includes(tag)) return 'action';
   return 'other';
+}
+
+// Categories people have chosen (kept in the store and synced); the store keeps this current.
+let chosen = new Map<string, TagGroup>();
+export function setTagCategories(list: { tag: string; group: TagGroup }[]): void {
+  chosen = new Map(list.map((c) => [c.tag, c.group]));
+}
+
+/** A tag's category: the one chosen in Manage tags, else the built-in guess. */
+export function tagGroup(tag: string): TagGroup {
+  return chosen.get(tag) ?? defaultTagGroup(tag);
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 } from '../domain/engine/nudger';
 import { downstreamOfTask, tasksWaitingOnOrder } from '../domain/engine/unlocks';
 import { matchesTags, tagGroup, TAG_GROUP_ORDER } from '../lib/tags';
+import { orderInProject } from '../domain/orders';
 import { orderProjectIds } from '../domain/orders';
 
 export const toCtx = (data: AppData, today: DateString): ScoreContext => ({ ...data, today });
@@ -37,6 +38,41 @@ export function getTagOptions(data: AppData): string[] {
     const g = TAG_GROUP_ORDER.indexOf(tagGroup(a)) - TAG_GROUP_ORDER.indexOf(tagGroup(b));
     return g || a.localeCompare(b);
   });
+}
+
+export interface TagUsage {
+  tag: string;
+  tasks: number;
+  orders: number;
+  projects: number;
+  distress: number;
+  total: number;
+}
+
+/** How many items use each tag, in the same order as the filter card. */
+export function getTagUsage(data: AppData): TagUsage[] {
+  const count = (items: { tags: string[] }[], tag: string) => items.filter((i) => i.tags.includes(tag)).length;
+  return getTagOptions(data).map((tag) => {
+    const tasks = count(data.tasks, tag);
+    const orders = count(data.orders, tag);
+    const projects = count(data.projects, tag);
+    const distress = count(data.distress, tag);
+    return {
+      tag, tasks, orders, projects, distress, total: tasks + orders + projects + distress,
+    };
+  });
+}
+
+/**
+ * Does a project (or the no-project inbox, `null`) have anything matching the active tags?
+ * Its own tags count, and so does any task or order in it (which also carry the project's tags).
+ */
+export function projectMatchesTags(data: AppData, projectId: string | null, activeTags: string[]): boolean {
+  if (activeTags.length === 0) return true;
+  const project = data.projects.find((p) => p.id === projectId);
+  if (project && matchesTags(project.tags, activeTags)) return true;
+  return data.tasks.some((t) => t.projectId === projectId && matchesTags(effectiveTags(t, data.projects), activeTags))
+    || data.orders.some((o) => orderInProject(o, projectId) && matchesTags(effectiveTags(o, data.projects), activeTags));
 }
 
 export type QueueSort = 'smart' | 'quick' | 'distress' | 'unblocks';

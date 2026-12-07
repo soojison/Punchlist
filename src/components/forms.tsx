@@ -100,7 +100,6 @@ export function AddTaskForm({ projectId: fixedProject, onDone }: TaskFormProps) 
   const [title, setTitle] = useState('');
   const [effort, setEffort] = useState<Effort>('S');
   const [priority, setPriority] = useState<Priority>('Medium');
-  const [tags, setTags] = useState('');
   const [taskDeps, setTaskDeps] = useState<string[]>([]);
   const [orderDeps, setOrderDeps] = useState<string[]>([]);
 
@@ -144,13 +143,11 @@ export function AddTaskForm({ projectId: fixedProject, onDone }: TaskFormProps) 
       title,
       effort,
       priority,
-      tags: parseTagInput(tags),
       blockedByTaskIds: taskDeps,
       blockedByOrderIds: orderDeps,
     });
     useToast.getState().show('Task added', title.trim());
     setTitle('');
-    setTags('');
     setTaskDeps([]);
     setOrderDeps([]);
     onDone?.();
@@ -174,9 +171,6 @@ export function AddTaskForm({ projectId: fixedProject, onDone }: TaskFormProps) 
           </select>
         </Field>
       </div>
-      <Field label="Tags">
-        <input className={inputCls} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="electrical, entryway" />
-      </Field>
       {blockerOptions.length + taskDeps.length + orderDeps.length > 0 && (
         <div className="space-y-2 text-sm">
           <span className="block font-medium text-slate-700">Blocked by</span>

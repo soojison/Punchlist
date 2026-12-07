@@ -50,6 +50,15 @@ export interface Person {
 export type ActivityKind = 'created' | 'deleted' | 'completed' | 'reopened' | 'status' | 'assigned';
 export type EntityType = 'task' | 'order' | 'project' | 'distress';
 
+/** A category (Room, Work, Action, Item) someone chose for a tag, overriding the built-in guess. */
+export interface TagCategory {
+  /** The tag, URL-encoded so it is a valid document id. */
+  id: string;
+  tag: string;
+  group: 'room' | 'trade' | 'action' | 'other';
+  updatedAt?: number;
+}
+
 /** One line of the activity log, written automatically whenever a record changes. */
 export interface ActivityEvent {
   id: string;

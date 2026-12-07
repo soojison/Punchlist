@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   ActivityEvent, Attributed, DateString, DistressEntry, DistressLevel, Effort, OrderItem, OrderStatus, Priority, Project,
-  Store, Task,
+  Store, TagCategory, Task,
 } from '../domain/types';
 import { wouldCreateCycle } from '../domain/engine/blocking';
 import { closeReturnedOrder, flagForReturn as flagReturn, orderReplacement as replaceOrder } from '../domain/engine/returns';
@@ -13,7 +13,9 @@ import { orderInProject, orderProjectIds, withProject } from '../domain/orders';
 import { planMove, sortByStep, taskLevels } from '../domain/taskOrder';
 import { nextSortOrder } from '../lib/sortOrder';
 import { todayISO } from '../lib/date';
-import { normalizeTags } from '../lib/tags';
+import {
+  defaultTagGroup, normalizeTag, normalizeTags, setTagCategories,
+} from '../lib/tags';
 import { buildSampleData } from './sample';
 import { deriveEvents } from '../domain/activity';
 import { getActor, useSession } from '../sync/session';
@@ -70,10 +72,18 @@ export interface ConvertSetup {
 interface PunchlistState extends AppData {
   /** Who did what, appended automatically by every store change. */
   activity: ActivityEvent[];
+  /** Categories chosen for tags; shared through sync like the rest of the data. */
+  tagCategories: TagCategory[];
   activeTags: string[];
 
   toggleTagFilter: (tag: string) => void;
   clearTagFilter: () => void;
+  /** Rename a tag on every task, order, project and friction entry; renaming to an existing tag merges them. */
+  renameTag: (from: string, to: string) => void;
+  /** Choose a tag's category; choosing the built-in one clears the override. */
+  setTagGroup: (tag: string, group: TagCategory['group']) => void;
+  /** Remove a tag from everything that has it. */
+  deleteTag: (tag: string) => void;
 
   addProject: (input: { title: string; description?: string; tags?: string[] }) => string;
   updateProject: (id: string, patch: Partial<Omit<Project, 'id'>>) => void;
@@ -116,7 +126,7 @@ interface PunchlistState extends AppData {
 }
 
 export const ENTITY_COLLECTIONS = ['projects', 'distress', 'orders', 'tasks'] as const;
-export const COLLECTIONS = [...ENTITY_COLLECTIONS, 'activity'] as const;
+export const COLLECTIONS = [...ENTITY_COLLECTIONS, 'activity', 'tagCategories'] as const;
 export type CollectionName = typeof COLLECTIONS[number];
 const MAX_ACTIVITY = 500;
 
@@ -198,6 +208,22 @@ const stampedSet = (rawSet: (fn: (s: PunchlistState) => Partial<PunchlistState>)
     return { ...stamped, activity: [...s.activity, ...events].slice(-MAX_ACTIVITY) };
   }));
 
+/** A category record stamped above every other one, so it wins the sync merge. */
+function categoryFor(tag: string, group: TagCategory['group'], others: TagCategory[]): TagCategory {
+  const newest = others.reduce((m, c) => Math.max(m, c.updatedAt ?? 0), 0);
+  return {
+    id: encodeURIComponent(tag), tag, group, updatedAt: Math.max(Date.now(), newest + 1),
+  };
+}
+
+/** Apply `change` to the tags of every item that has `tag`; other items keep their identity (and `updatedAt`). */
+function retag(s: AppData, tag: string, change: (tags: string[]) => string[]): AppData {
+  const apply = <T extends { tags: string[] }>(list: T[]): T[] => list.map((x) => (x.tags.includes(tag) ? { ...x, tags: change(x.tags) } : x));
+  return {
+    projects: apply(s.projects), distress: apply(s.distress), orders: apply(s.orders), tasks: apply(s.tasks),
+  };
+}
+
 /** Remove tasks and strip their ids from every remaining task's blockers. */
 function removeTasks(tasks: Task[], ids: Set<string>): Task[] {
   return tasks
@@ -223,6 +249,7 @@ export const usePunchlistStore = create<PunchlistState>()(
     (rawSet, get) => ((set: StampedSet) => ({
       ...emptyData(),
       activity: [],
+      tagCategories: [],
       activeTags: [],
 
       toggleTagFilter: (tag) => set((s) => ({
@@ -231,6 +258,32 @@ export const usePunchlistStore = create<PunchlistState>()(
           : [...s.activeTags, tag],
       })),
       clearTagFilter: () => set({ activeTags: [] }),
+      renameTag: (from, to) => {
+        const next = normalizeTag(to);
+        if (!next || next === from) return;
+        set((s) => {
+          const moved = s.tagCategories.find((c) => c.tag === from);
+          const taken = s.tagCategories.some((c) => c.tag === next);
+          let tagCategories = s.tagCategories.filter((c) => c.tag !== from);
+          // The category follows the tag, unless the name it merges into already has its own.
+          if (moved && !taken) tagCategories = [...tagCategories, categoryFor(next, moved.group, tagCategories)];
+          return {
+            ...retag(s, from, (tags) => Array.from(new Set(tags.map((t) => (t === from ? next : t))))),
+            tagCategories,
+            activeTags: Array.from(new Set(s.activeTags.map((t) => (t === from ? next : t)))),
+          };
+        });
+      },
+      deleteTag: (tag) => set((s) => ({
+        ...retag(s, tag, (tags) => tags.filter((t) => t !== tag)),
+        tagCategories: s.tagCategories.filter((c) => c.tag !== tag),
+        activeTags: s.activeTags.filter((t) => t !== tag),
+      })),
+      setTagGroup: (tag, group) => set((s) => {
+        const rest = s.tagCategories.filter((c) => c.tag !== tag);
+        if (group === defaultTagGroup(tag)) return { tagCategories: rest };
+        return { tagCategories: [...rest, categoryFor(tag, group, rest)] };
+      }),
 
       addProject: ({ title, description = '', tags = [] }) => {
         const project: Project = {
@@ -574,7 +627,7 @@ export const usePunchlistStore = create<PunchlistState>()(
         projects: data.projects, distress: data.distress, orders: data.orders, tasks: data.tasks,
       }),
 
-      clearAll: () => set({ ...emptyData(), activity: [] }),
+      clearAll: () => set({ ...emptyData(), activity: [], tagCategories: [] }),
 
       loadSample: (today = todayISO()) => {
         const sample = buildSampleData(today);
@@ -590,11 +643,15 @@ export const usePunchlistStore = create<PunchlistState>()(
       name: 'punchlist:v1',
       version: 1,
       partialize: (s) => ({
-        projects: s.projects, distress: s.distress, orders: s.orders, tasks: s.tasks, activity: s.activity,
+        projects: s.projects, distress: s.distress, orders: s.orders, tasks: s.tasks, activity: s.activity, tagCategories: s.tagCategories,
       }),
     },
   ),
 );
+
+// Keep the tag-category lookup (used by tag grouping and filtering) current.
+setTagCategories(usePunchlistStore.getState().tagCategories);
+usePunchlistStore.subscribe((state) => setTagCategories(state.tagCategories));
 
 export const selectData = (s: AppData): AppData => ({
   projects: s.projects, distress: s.distress, orders: s.orders, tasks: s.tasks,

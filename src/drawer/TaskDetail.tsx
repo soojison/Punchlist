@@ -15,7 +15,7 @@ import Combobox from '../components/Combobox';
 import { ActivityList, AssigneePicker, Attribution } from '../components/people';
 import DetailHeader, { DetailFooter } from './DetailHeader';
 import {
-  LinksEditor, NotesEditor, Prop, Section, TagEditor, TextField, saved,
+  LinksEditor, NotesEditor, Prop, Section, TextField, saved,
 } from './fields';
 import { useDrawerStore } from './useDrawerStore';
 import { deleteTaskWithConfirm } from '../lib/deleteWithConfirm';
@@ -167,10 +167,6 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
             </select>
           </Prop>
         </div>
-        <Prop label="Tags">
-          <TagEditor tags={task.tags} onChange={(tags) => patch({ tags })} />
-        </Prop>
-
         <Section title="Waiting on">
           {dependencies.length === 0 && <p className="text-sm text-slate-500">Nothing is blocking this task.</p>}
           <ul className="space-y-1">

@@ -19,6 +19,21 @@ export function deleteTaskWithConfirm(id: string): boolean {
   return true;
 }
 
+/** Remove a tag from everything after saying how much uses it. */
+export function deleteTagWithConfirm(tag: string): boolean {
+  const {
+    projects, tasks, orders, distress, deleteTag,
+  } = usePunchlistStore.getState();
+  const has = (list: { tags: string[] }[]) => list.filter((x) => x.tags.includes(tag)).length;
+  const parts = [
+    [has(tasks), 'task'], [has(orders), 'order'], [has(projects), 'project'], [has(distress), 'friction entry'],
+  ].filter(([n]) => (n as number) > 0).map(([n, w]) => plural(n as number, w as string));
+  const where = parts.length > 0 ? ` It is on ${parts.join(', ')}; they stay, only the tag goes.` : '';
+  if (!ask(`Remove ${tag}?${where}`)) return false;
+  deleteTag(tag);
+  return true;
+}
+
 export function deleteOrderWithConfirm(id: string): boolean {
   const { orders, tasks, deleteOrder } = usePunchlistStore.getState();
   const order = orders.find((o) => o.id === id);

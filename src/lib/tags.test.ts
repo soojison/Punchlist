@@ -30,6 +30,13 @@ describe('tags', () => {
   });
 });
 
+describe('tag groups', () => {
+  it('files common rooms, including the attic, under Room', () => {
+    ['#attic', '#hallway', '#porch'].forEach((t) => expect(tagGroup(t)).toBe('room'));
+    expect(tagGroup('#shelf')).toBe('other');
+  });
+});
+
 describe('date', () => {
   it('computes day math across DST and month boundaries', () => {
     expect(daysBetween('2026-03-07', '2026-03-09')).toBe(2);

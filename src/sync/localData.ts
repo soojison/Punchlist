@@ -17,6 +17,6 @@ const writeTag = (wid: string) => {
  */
 export function prepareLocalData(wid: string): void {
   const action = localDataAction(readTag(), wid);
-  if (action === 'discard') usePunchlistStore.setState({ ...emptyData(), activity: [] });
+  if (action === 'discard') usePunchlistStore.setState({ ...emptyData(), activity: [], tagCategories: [] });
   writeTag(wid);
 }
