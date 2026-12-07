@@ -10,7 +10,7 @@ import { STORES } from '../components/forms';
 import { inputCls, btnSecondary } from '../components/ui';
 import Combobox from '../components/Combobox';
 import { ActivityList, AssigneePicker, Attribution } from '../components/people';
-import DetailHeader, { type HeaderAction } from './DetailHeader';
+import DetailHeader, { DetailFooter, type HeaderAction } from './DetailHeader';
 import {
   NotesEditor, Prop, Section, TagEditor, TextField, saved,
 } from './fields';
@@ -89,8 +89,8 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
   return (
     <>
       <DetailHeader
+        fallback="No project"
         crumb={project ? { label: project.title, onClick: () => open('project', project.id) } : undefined}
-        actions={actions}
         onClose={onClose}
       />
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -103,7 +103,7 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
 
         <Attribution createdBy={order.createdBy} createdAt={order.createdAt} />
         <AssigneePicker value={order.assigneeId} onChange={(assigneeId) => patch({ assigneeId })} />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
           <Prop label="Store">
             <select className={inputCls} value={order.store} onChange={(e) => patch({ store: e.target.value as Store })}>
               {STORES.map((x) => <option key={x}>{x}</option>)}
@@ -236,6 +236,7 @@ export default function OrderDetail({ id, onClose }: { id: string; onClose: () =
           <ActivityList entityId={id} />
         </Section>
       </div>
+      <DetailFooter actions={actions} />
     </>
   );
 }

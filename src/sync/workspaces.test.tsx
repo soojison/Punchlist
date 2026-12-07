@@ -1,11 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import WorkspacesModal, { type WorkspaceActions } from './WorkspacesModal';
-import WorkspaceSwitcher from './WorkspaceSwitcher';
+import WorkspaceList from './WorkspaceList';
 import { prepareLocalData } from './localData';
 import { toWorkspaceInfo } from './workspaceLogic';
 import { emptyData, usePunchlistStore } from '../store/usePunchlistStore';
 import { makeTask } from '../test/factories';
-import { optionLabels, pickOption } from '../test/combobox';
 
 const me = { uid: 'u1', name: 'Sam', email: 's@x.com' };
 const chicago = toWorkspaceInfo('w1', {
@@ -107,27 +106,32 @@ describe('WorkspacesModal', () => {
   });
 });
 
-describe('WorkspaceSwitcher', () => {
-  it('lists workspaces plus Manage, and switches or opens the dialog', () => {
-    const onSwitch = vi.fn();
-    const onManage = vi.fn();
-    render(<WorkspaceSwitcher workspaces={[austin, chicago]} activeId="w1" memberOf={new Set(['w1'])} onSwitch={onSwitch} onManage={onManage} />);
-    expect(optionLabels('Workspace')).toEqual(['Austin', 'Chicago', 'Manage workspaces…']);
-    pickOption('Workspace', 'Austin');
-    expect(onSwitch).toHaveBeenCalledWith('w2');
-    pickOption('Workspace', 'Manage workspaces…');
-    expect(onManage).toHaveBeenCalled();
+describe('WorkspaceList', () => {
+  const list = (over: Partial<Parameters<typeof WorkspaceList>[0]> = {}) => {
+    const props = {
+      workspaces: [austin, chicago], activeId: 'w1', memberOf: new Set(['w1']), onSwitch: vi.fn(), onManage: vi.fn(), ...over,
+    };
+    render(<WorkspaceList {...props} />);
+    return props;
+  };
+
+  it('lists workspaces plus Manage, marks the open one, and switches or opens the dialog', () => {
+    const p = list();
+    const items = screen.getAllByRole('menuitemradio').map((b) => b.textContent);
+    expect(items).toEqual(['Austinnot a member', 'Chicago']);
+    expect(screen.getByRole('menuitemradio', { name: /Chicago/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: /Austin/ })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Austin/ }));
+    expect(p.onSwitch).toHaveBeenCalledWith('w2');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Manage workspaces…' }));
+    expect(p.onManage).toHaveBeenCalled();
   });
 
-  it('draws a divider above Manage workspaces, but not when it is the only match', () => {
-    const { container } = render(<WorkspaceSwitcher workspaces={[austin, chicago]} activeId="w1" memberOf={new Set(['w1'])} onSwitch={vi.fn()} onManage={vi.fn()} />);
-    optionLabels('Workspace');
-    expect(container.querySelectorAll('[data-separator]')).toHaveLength(1);
-    const list = screen.getByRole('listbox', { name: 'Workspace' });
-    const items = Array.from(list.querySelectorAll('li'));
-    expect(items[items.length - 1].querySelector('[data-separator]')).not.toBeNull();
-    optionLabels('Workspace', undefined, 'manage');
-    expect(container.querySelectorAll('[data-separator]')).toHaveLength(0);
+  it('separates Manage workspaces from the list with a divider', () => {
+    const { container } = render(<WorkspaceList workspaces={[austin, chicago]} activeId="w1" memberOf={new Set(['w1'])} onSwitch={vi.fn()} onManage={vi.fn()} />);
+    const hr = container.querySelector('hr');
+    expect(hr).not.toBeNull();
+    expect(hr!.nextElementSibling).toHaveTextContent('Manage workspaces…');
   });
 });
 

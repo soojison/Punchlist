@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User,
 } from 'firebase/auth';
@@ -6,7 +6,9 @@ import { Cloud, CloudOff, LogOut } from 'lucide-react';
 import { getFirebase } from './firebase';
 import { startSync, useSyncStatus, type SyncStatus } from './engine';
 import AuthModal from './AuthModal';
-import WorkspaceSwitcher from './WorkspaceSwitcher';
+import WorkspaceList from './WorkspaceList';
+import HeaderMenu from '../components/HeaderMenu';
+import DataTools from '../components/DataTools';
 import WorkspacesModal, { type WorkspaceActions } from './WorkspacesModal';
 import { useSession } from './session';
 import {
@@ -15,7 +17,7 @@ import {
 } from './workspace';
 import { defaultName, peopleFromWorkspace, pickActiveWorkspace } from './workspaceLogic';
 import { prepareLocalData } from './localData';
-import { btnPrimary, btnSecondary } from '../components/ui';
+import { btnPrimary } from '../components/ui';
 
 const LABEL: Record<SyncStatus, string> = {
   off: 'Not syncing',
@@ -32,7 +34,13 @@ const writeChosen = (uid: string, wid: string) => {
   try { localStorage.setItem(chosenKey(uid), wid); } catch { /* storage unavailable */ }
 };
 
-export default function SyncControl() {
+const menuItem = 'flex w-full items-center gap-2 px-3 py-2 text-left text-slate-700 hover:bg-slate-50';
+
+/**
+ * Sync status, the header's "⋯" menu (workspaces, sign in/out, data tools) and
+ * whatever the header wants beside them (`children`, e.g. Quick Add).
+ */
+export default function SyncControl({ children }: { children?: ReactNode }) {
   const fb = getFirebase();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -137,14 +145,37 @@ export default function SyncControl() {
     }).catch(() => setLegacyChecked(true)).finally(() => { checking.current = false; });
   }, [fb, uid, me, loaded, workspaces.length]);
 
-  if (!fb || !ready) return null;
+  const wrap = (status_: ReactNode, menu: ReactNode) => (
+    <div className="flex items-center gap-2 sm:gap-3">
+      {status_}
+      {children}
+      {menu}
+    </div>
+  );
+  const dataTools = (
+    <div className="border-t border-slate-100 p-2">
+      <DataTools />
+    </div>
+  );
+
+  // No cloud configured: only the local data tools.
+  if (!fb) return wrap(null, !me && <HeaderMenu>{() => dataTools}</HeaderMenu>);
+  if (!ready) return wrap(null, null);
   if (!user) {
-    return (
+    return wrap(
+      null,
       <>
-        <button type="button" className={btnSecondary} onClick={() => setShowAuth(true)}>
-          <CloudOff size={14} className="mr-1 inline" aria-hidden />
-          Sign in to sync
-        </button>
+        <HeaderMenu>
+          {(close) => (
+            <>
+              <button type="button" role="menuitem" className={`${menuItem} font-medium`} onClick={() => { close(); setShowAuth(true); }}>
+                <CloudOff size={14} aria-hidden />
+                Sign in to sync
+              </button>
+              {dataTools}
+            </>
+          )}
+        </HeaderMenu>
         {showAuth && (
           <AuthModal
             onClose={() => setShowAuth(false)}
@@ -152,7 +183,7 @@ export default function SyncControl() {
             signUp={(e, password) => createUserWithEmailAndPassword(fb.auth, e, password)}
           />
         )}
-      </>
+      </>,
     );
   }
 
@@ -184,54 +215,73 @@ export default function SyncControl() {
       onClose={() => setShowManage(false)}
     />
   );
+  const statusIcon = (
+    <span
+      role="status"
+      title={syncError || user.email || undefined}
+      className={`inline-flex items-center gap-1 text-sm ${status === 'error' ? 'text-red-700' : 'text-slate-600'}`}
+    >
+      <Cloud size={14} aria-hidden />
+      <span className="sr-only sm:not-sr-only">{LABEL[status]}</span>
+    </span>
+  );
+  const account = (
+    <div className="border-t border-slate-100 py-1">
+      {user.email && <p className="truncate px-3 py-1 text-xs text-slate-500">{`Signed in as ${user.email}`}</p>}
+      <button type="button" role="menuitem" className={menuItem} onClick={() => signOut(fb.auth)}>
+        <LogOut size={14} aria-hidden />
+        Sign out
+      </button>
+    </div>
+  );
 
   if (loaded && workspaces.length === 0 && legacyChecked) {
-    return (
-      <div
-        role="status"
-        title="You have no workspace yet. Create one, or send your user id to someone who can add you."
-        className="flex items-center gap-2 text-sm text-slate-700"
-      >
-        <button type="button" className={btnPrimary} onClick={() => setShowManage(true)}>Create workspace</button>
-        <button
-          type="button"
-          className={btnSecondary}
-          title={`Copy your user id (${user.uid}) to send to someone who can add you`}
-          onClick={() => navigator.clipboard?.writeText(user.uid)}
-        >
-          Copy my id
-        </button>
-        <button type="button" className={btnSecondary} onClick={() => signOut(fb.auth)} aria-label="Sign out">
-          <LogOut size={14} aria-hidden />
-        </button>
+    return wrap(
+      <button type="button" className={btnPrimary} onClick={() => setShowManage(true)} title="You have no workspace yet. Create one, or send your user id to someone who can add you.">
+        Create workspace
+      </button>,
+      <>
+        <HeaderMenu>
+          {(close) => (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                title={`Copy your user id (${user.uid}) to send to someone who can add you`}
+                onClick={() => { navigator.clipboard?.writeText(user.uid); close(); }}
+              >
+                Copy my id
+              </button>
+              {account}
+            </>
+          )}
+        </HeaderMenu>
         {modal}
-      </div>
+      </>,
     );
   }
 
-  return (
-    <div className="flex items-center gap-2 text-sm">
-      <span
-        role="status"
-        title={syncError || user.email || undefined}
-        className={`inline-flex items-center gap-1 ${status === 'error' ? 'text-red-700' : 'text-slate-600'}`}
-      >
-        <Cloud size={14} aria-hidden />
-        <span className="sr-only xl:not-sr-only">{LABEL[status]}</span>
-      </span>
-      {workspaces.length > 0 && (
-        <WorkspaceSwitcher
-          workspaces={workspaces}
-          activeId={activeId}
-          memberOf={memberOf}
-          onSwitch={switchTo}
-          onManage={() => setShowManage(true)}
-        />
-      )}
-      <button type="button" className={btnSecondary} onClick={() => signOut(fb.auth)} aria-label="Sign out">
-        <LogOut size={14} aria-hidden />
-      </button>
+  return wrap(
+    statusIcon,
+    <>
+      <HeaderMenu>
+        {(close) => (
+          <>
+            {workspaces.length > 0 && (
+              <WorkspaceList
+                workspaces={workspaces}
+                activeId={activeId}
+                memberOf={memberOf}
+                onSwitch={(wid) => { switchTo(wid); close(); }}
+                onManage={() => { close(); setShowManage(true); }}
+              />
+            )}
+            {account}
+          </>
+        )}
+      </HeaderMenu>
       {modal}
-    </div>
+    </>,
   );
 }

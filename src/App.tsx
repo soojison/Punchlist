@@ -5,7 +5,6 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import TagFilterBar from './components/TagFilterBar';
 import QuickAddModal, { type QuickAddInitial } from './components/QuickAddModal';
-import DataMenu from './components/DataMenu';
 import Toaster from './components/Toaster';
 import Badge, { type BadgeTone } from './components/Badge';
 import SyncControl from './sync/SyncControl';
@@ -19,7 +18,6 @@ import ProjectMap from './views/ProjectMap';
 import ActivityView from './views/ActivityView';
 import { btnPrimary } from './components/ui';
 import { usePunchlistStore } from './store/usePunchlistStore';
-import { useSession } from './sync/session';
 import { getCounts, type OrderFilter } from './store/selectors';
 import { todayISO } from './lib/date';
 
@@ -27,8 +25,8 @@ type ViewKey = 'queue' | 'orders' | 'distress' | 'projects' | 'activity';
 const NAV: { key: ViewKey; label: string; Icon: LucideIcon }[] = [
   { key: 'queue', label: 'Action Queue', Icon: Zap },
   { key: 'orders', label: 'Orders & Deliveries', Icon: Package },
-  { key: 'distress', label: 'Distress & Friction Log', Icon: HeartPulse },
   { key: 'projects', label: 'Projects & Dependencies', Icon: FolderKanban },
+  { key: 'distress', label: 'Distress & Friction Log', Icon: HeartPulse },
   { key: 'activity', label: 'Activity', Icon: History },
 ];
 
@@ -50,7 +48,6 @@ export default function App() {
   const distress = usePunchlistStore((s) => s.distress);
   const orders = usePunchlistStore((s) => s.orders);
   const tasks = usePunchlistStore((s) => s.tasks);
-  const me = useSession((s) => s.me);
   const today = todayISO();
   const counts = useMemo(() => getCounts({
     projects, distress, orders, tasks,
@@ -85,9 +82,9 @@ export default function App() {
   const dateLabel = new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
-    <div className="min-h-screen font-sans selection:bg-indigo-100 selection:text-indigo-900">
+    <div className="min-h-screen overflow-x-clip font-sans selection:bg-indigo-100 selection:text-indigo-900">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
               <Layers size={20} aria-hidden />
@@ -100,22 +97,14 @@ export default function App() {
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setQuickAdd({ kind: 'distress' })}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-100/80"
-            >
-              <HeartPulse size={14} aria-hidden />
-              <span className="hidden sm:inline">Log Friction</span>
-            </button>
-            <button type="button" className={btnPrimary} onClick={() => setQuickAdd({})} aria-keyshortcuts="Control+K Meta+K">
-              <Plus size={14} className="mr-1 inline" aria-hidden />
-              Quick Add
-              <kbd className="ml-2 hidden rounded bg-indigo-800 px-1 text-xs sm:inline">⌘K</kbd>
-            </button>
-            <SyncControl />
-            {!me && <DataMenu />}
+          <div className="ml-auto">
+            <SyncControl>
+              <button type="button" className={btnPrimary} onClick={() => setQuickAdd({})} aria-keyshortcuts="Control+K Meta+K">
+                <Plus size={14} className="mr-1 inline" aria-hidden />
+                Quick Add
+                <kbd className="ml-2 hidden rounded bg-indigo-800 px-1 text-xs sm:inline">⌘K</kbd>
+              </button>
+            </SyncControl>
           </div>
         </div>
         <div className="mx-auto max-w-7xl border-t border-slate-100 px-4 sm:px-6 lg:px-8">

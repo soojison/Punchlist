@@ -11,7 +11,7 @@ import { BlockerPill } from '../components/Badges';
 import { inputCls, btnSecondary } from '../components/ui';
 import Combobox from '../components/Combobox';
 import { ActivityList, AssigneePicker, Attribution } from '../components/people';
-import DetailHeader from './DetailHeader';
+import DetailHeader, { DetailFooter } from './DetailHeader';
 import {
   LinksEditor, NotesEditor, Prop, Section, TagEditor, TextField, saved,
 } from './fields';
@@ -95,13 +95,8 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
   return (
     <>
       <DetailHeader
+        fallback="No project"
         crumb={project ? { label: project.title, onClick: () => open('project', project.id) } : undefined}
-        actions={[
-          ...(task.completed ? [] : [{ label: 'Focus', onClick: () => startFocus(id) }]),
-          ...(task.completed || !isReady(task, tasks, orders) ? [] : [{ label: task.inProgress ? 'Pause' : 'Start working', onClick: () => patch({ inProgress: !task.inProgress }) }]),
-          { label: task.completed ? 'Reopen' : 'Mark Done', onClick: () => { toggleTask(id); useDrawerStore.getState().markSaved(); } },
-          { label: 'Delete', tone: 'danger', onClick: () => { deleteTaskWithConfirm(id); } },
-        ]}
         onClose={onClose}
       />
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -124,7 +119,7 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
 
         <Attribution createdBy={task.createdBy} createdAt={task.createdAt} completedBy={task.completedBy} completedAt={task.completedAt} />
         <AssigneePicker value={task.assigneeId} onChange={(assigneeId) => patch({ assigneeId })} />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
           <Prop label="Effort">
             <select className={inputCls} value={task.effort} onChange={(e) => patch({ effort: e.target.value as Effort })}>
               {EFFORTS.map((x) => <option key={x}>{x}</option>)}
@@ -224,6 +219,12 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
           <ActivityList entityId={id} />
         </Section>
       </div>
+      <DetailFooter actions={[
+          ...(task.completed ? [] : [{ label: 'Focus', onClick: () => startFocus(id) }]),
+          ...(task.completed || !isReady(task, tasks, orders) ? [] : [{ label: task.inProgress ? 'Pause' : 'Start working', onClick: () => patch({ inProgress: !task.inProgress }) }]),
+          { label: task.completed ? 'Reopen' : 'Mark Done', onClick: () => { toggleTask(id); useDrawerStore.getState().markSaved(); } },
+          { label: 'Delete', tone: 'danger', onClick: () => { deleteTaskWithConfirm(id); } },
+        ]} />
     </>
   );
 }

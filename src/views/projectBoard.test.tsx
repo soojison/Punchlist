@@ -98,3 +98,44 @@ describe('used parts', () => {
     expect(spare).toBeTruthy();
   });
 });
+
+describe('collapsible parts', () => {
+  const setup = () => {
+    const pid = s().addProject({ title: 'Hang art' });
+    s().addOrder({ projectId: pid, name: 'Hooks', status: 'Delivered' });
+    s().addOrder({ projectId: pid, name: 'Frame', status: 'Ordered' });
+    s().addTask({ projectId: pid, title: 'Mount hooks' });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Projects & Dependencies' }));
+  };
+
+  it('folds the parts list away, keeps the tasks, and remembers the choice', () => {
+    setup();
+    const toggle = screen.getByRole('button', { name: /Stuff Ordered & Parts/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Hooks' })).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Hooks' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Add Order / Item')).not.toBeInTheDocument();
+    expect(screen.getByText('1/2 delivered')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mount hooks' })).toBeInTheDocument();
+    expect(Object.values(JSON.parse(localStorage.getItem('punchlist:partsOpen') ?? '{}'))).toEqual([false]);
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hooks' })).toBeInTheDocument();
+  });
+
+  it('starts folded on a phone-sized screen unless the person opened it', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      setup();
+      const toggle = screen.getByRole('button', { name: /Stuff Ordered & Parts/ });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(toggle);
+      expect(screen.getByRole('button', { name: 'Hooks' })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+});

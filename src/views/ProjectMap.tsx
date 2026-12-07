@@ -3,6 +3,7 @@ import {
 } from 'react';
 import {
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   ArrowRight,
   GripVertical,
@@ -36,12 +37,16 @@ import type { ProjectStatus } from '../domain/types';
 
 const STATUSES: ProjectStatus[] = ['Active', 'On Hold', 'Completed'];
 
+const PARTS_KEY = 'punchlist:partsOpen';
+/** Matches Tailwind's `md` breakpoint, where the sidebar layout starts. */
+const isDesktop = () => typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches;
+
 /** Selection value for tasks and orders that are not in any project. */
 export const INBOX = 'inbox';
 
 const sideItem = 'flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm';
 const sideActive = 'bg-indigo-50 font-medium text-indigo-700';
-const sideIdle = 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 md:ring-0';
+const sideIdle = 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 md:bg-transparent md:ring-0 md:hover:bg-slate-50';
 
 interface Props {
   projectId: string | null;
@@ -70,6 +75,18 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
   const inbox = projectId === INBOX || projects.length === 0;
   const project = inbox ? undefined : (projects.find((p) => p.id === projectId) ?? projects[0]);
   const scope: string | null = project ? project.id : null;
+  const foldKey = scope ?? INBOX;
+  // Per project: has the person opened or folded the parts list? Unset means the default (open on desktop, folded on phones).
+  const [partsChoice, setPartsChoice] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem(PARTS_KEY) ?? '{}') as Record<string, boolean>; } catch { return {}; }
+  });
+  const partsOpen = partsChoice[foldKey] ?? isDesktop();
+  const togglePartsOpen = () => {
+    const next = { ...partsChoice, [foldKey]: !partsOpen };
+    setPartsChoice(next);
+    try { localStorage.setItem(PARTS_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
+  };
+
   const data = useMemo(() => ({
     projects, distress, orders, tasks,
   }), [projects, distress, orders, tasks]);
@@ -104,10 +121,10 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
         <h1 id="map-h" className="text-base font-bold text-slate-900">Projects &amp; Critical Path Dependencies</h1>
         <p className="mt-0.5 text-xs text-slate-500">Visualize how incoming parts and prerequisite steps unlock the finish line for each project.</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside aria-label="Projects" className="space-y-3 md:sticky md:top-4 md:self-start">
-          <ul className="flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
-            <li className="shrink-0">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6">
+        <aside aria-label="Projects" className="space-y-3 md:sticky md:top-4 md:self-start md:rounded-xl md:border md:border-slate-200/90 md:bg-white md:p-2 md:shadow-sm">
+          <ul className="flex flex-wrap gap-2 md:flex-col md:flex-nowrap">
+            <li className="shrink-0 md:min-w-0 md:shrink">
               <button
                 type="button"
                 aria-current={project ? undefined : 'true'}
@@ -119,7 +136,7 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
               </button>
             </li>
             {projects.map((p) => (
-              <li key={p.id} className="shrink-0">
+              <li key={p.id} className="shrink-0 md:min-w-0 md:shrink">
                 <button
                   type="button"
                   aria-current={project?.id === p.id ? 'true' : undefined}
@@ -208,7 +225,7 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
                 <p className="mt-1 text-xs text-slate-500">Click for notes, links and details</p>
               </div>
               {onQuickAdd && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -228,7 +245,7 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <div
                 role="progressbar"
                 aria-label="Project progress"
@@ -246,12 +263,27 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
       })()}
 
       {(
-        <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="space-y-2.5">
-            <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
-              <Package size={14} aria-hidden />
-              1. Stuff Ordered &amp; Parts
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="min-w-0 space-y-2.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              <button
+                type="button"
+                aria-expanded={partsOpen}
+                onClick={togglePartsOpen}
+                className="flex w-full items-center gap-1.5 rounded text-left uppercase tracking-wider hover:text-slate-600"
+              >
+                {partsOpen ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                <Package size={14} aria-hidden />
+                <span>1. Stuff Ordered &amp; Parts</span>
+                {!partsOpen && (
+                  <span className="ml-auto font-medium normal-case tracking-normal text-slate-500">
+                    {`${projectOrders.filter((o) => o.status === 'Delivered').length}/${projectOrders.length} delivered`}
+                  </span>
+                )}
+              </button>
             </h2>
+            {partsOpen && (
+              <>
             {projectOrders.length === 0 && <p className="text-xs italic text-slate-400">No physical parts required.</p>}
             <ul className="space-y-2">
               {projectOrders.map((o) => {
@@ -293,9 +325,11 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
               <div className="mt-3"><AddOrderForm projectId={scope} /></div>
             </details>
             {project && <AddExisting kind="order" projectId={project.id} />}
+              </>
+            )}
           </div>
 
-          <div className="space-y-2.5">
+          <div className="min-w-0 space-y-2.5">
             <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
               <ArrowRight size={14} aria-hidden />
               2. Execution Sequence &amp; Dependencies

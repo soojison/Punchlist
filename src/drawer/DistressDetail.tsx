@@ -4,7 +4,7 @@ import type { DistressLevel, DistressStatus } from '../domain/types';
 import { DISTRESS_LABEL } from '../components/Badges';
 import ConvertWizard from '../components/ConvertWizard';
 import { inputCls } from '../components/ui';
-import DetailHeader, { type HeaderAction } from './DetailHeader';
+import DetailHeader, { DetailFooter, type HeaderAction } from './DetailHeader';
 import {
   NotesEditor, Prop, Section, TagEditor, TextField, saved,
 } from './fields';
@@ -34,8 +34,8 @@ export default function DistressDetail({ id, onClose }: { id: string; onClose: (
   return (
     <>
       <DetailHeader
+        fallback="Friction log"
         crumb={project ? { label: `Project:${project.title}`, onClick: () => open('project', project.id) } : undefined}
-        actions={actions}
         onClose={onClose}
       />
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -64,6 +64,7 @@ export default function DistressDetail({ id, onClose }: { id: string; onClose: (
           <NotesEditor value={entry.notes} onSave={(v) => updateDistress(id, { notes: v })} />
         </Section>
       </div>
+      <DetailFooter actions={actions} />
       {wizard && <ConvertWizard entry={entry} onClose={() => setWizard(false)} onDone={(pid) => open('project', pid)} />}
     </>
   );

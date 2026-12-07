@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
 import type { ProjectStatus } from '../domain/types';
 import { inputCls } from '../components/ui';
-import DetailHeader from './DetailHeader';
+import DetailHeader, { DetailFooter } from './DetailHeader';
 import {
   LinksEditor, NotesEditor, Prop, Section, TagEditor, TextField, saved,
 } from './fields';
@@ -24,14 +24,7 @@ export default function ProjectDetail({ id, onClose }: { id: string; onClose: ()
   return (
     <>
       <DetailHeader
-        actions={[
-          {
-            label: done ? 'Reopen' : 'Mark Completed',
-            tone: done ? 'secondary' : 'primary',
-            onClick: () => { updateProject(id, { status: done ? 'Active' : 'Completed' }); useDrawerStore.getState().markSaved(); },
-          },
-          { label: 'Delete', tone: 'danger', onClick: () => { deleteProjectWithConfirm(id); } },
-        ]}
+        fallback="Project"
         onClose={onClose}
       />
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -59,6 +52,14 @@ export default function ProjectDetail({ id, onClose }: { id: string; onClose: ()
           <LinksEditor links={project.referenceLinks ?? []} onChange={(referenceLinks) => patch({ referenceLinks })} />
         </Section>
       </div>
+      <DetailFooter actions={[
+          {
+            label: done ? 'Reopen' : 'Mark Completed',
+            tone: done ? 'secondary' : 'primary',
+            onClick: () => { updateProject(id, { status: done ? 'Active' : 'Completed' }); useDrawerStore.getState().markSaved(); },
+          },
+          { label: 'Delete', tone: 'danger', onClick: () => { deleteProjectWithConfirm(id); } },
+        ]} />
     </>
   );
 }

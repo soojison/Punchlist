@@ -101,10 +101,11 @@ describe('deleting from the drawer', () => {
 });
 
 describe('delete all data', () => {
-  it('clears everything after confirmation from the Data menu', () => {
+  it('clears everything after confirmation from the ⋯ menu', () => {
     seed();
     s().addDistress({ title: 'D' });
     render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete all data…' }));
     expect(confirmSpy.mock.calls[0][0]).toMatch(/Delete everything \(1 project, 2 tasks, 1 order, 1 distress entry\)/);
     expect(s()).toMatchObject({

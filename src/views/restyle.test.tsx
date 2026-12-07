@@ -166,10 +166,11 @@ describe('header', () => {
     expect(nav.getByRole('button', { name: 'Distress & Friction Log' })).toHaveTextContent('1');
   });
 
-  it('Log friction opens Quick add on the distress tab', () => {
+  it('has no Log Friction button; Quick Add still offers the Friction Log tab', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Log Friction/ }));
-    expect(screen.getByRole('tab', { name: 'Friction Log' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: /Log Friction/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Quick Add/ }));
+    expect(screen.getByRole('tab', { name: 'Friction Log' })).toBeInTheDocument();
   });
 });
 

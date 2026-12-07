@@ -134,6 +134,8 @@ export function stampChanged(
   next: Partial<AppData>,
   now: number = Date.now(),
   actor: { uid: string } | null = null,
+  /** What goes in `updatedAt`; defaults to `now`. See `nextVersion`. */
+  version: number = now,
 ): Partial<AppData> {
   const out: Partial<AppData> = { ...next };
   ENTITY_COLLECTIONS.forEach((key) => {
@@ -143,7 +145,7 @@ export function stampChanged(
     (out as Record<string, unknown>)[key] = list.map((e) => {
       const old = before.get(e.id) as (typeof e) | undefined;
       if (old === e) return e;
-      const stamped = { ...e, updatedAt: now };
+      const stamped = { ...e, updatedAt: version };
       if (!actor) return stamped;
       if (!old) {
         stamped.createdBy = actor.uid;
@@ -167,12 +169,27 @@ export function stampChanged(
   return out;
 }
 
+/**
+ * Version for a new edit: the clock time, but always above every `updatedAt`
+ * already in the store. Sync keeps the highest `updatedAt` per record, so
+ * without this a phone whose clock runs behind its partner's would stamp edits
+ * lower than data it has already received, and they would lose to (or never
+ * reach) the other phone.
+ */
+export function nextVersion(data: AppData, now: number): number {
+  let max = 0;
+  ENTITY_COLLECTIONS.forEach((key) => {
+    (data[key] as { updatedAt?: number }[]).forEach((e) => { if ((e.updatedAt ?? 0) > max) max = e.updatedAt as number; });
+  });
+  return Math.max(now, max + 1);
+}
+
 const stampedSet = (rawSet: (fn: (s: PunchlistState) => Partial<PunchlistState>) => void): StampedSet => (
   (partial) => rawSet((s) => {
     const change = typeof partial === 'function' ? partial(s) : partial;
     const now = Date.now();
     const actor = getActor();
-    const stamped = stampChanged(s, change, now, actor);
+    const stamped = stampChanged(s, change, now, actor, nextVersion(s, now));
     // Writing `activity` directly (clear all) is a reset, not something to log.
     if ('activity' in change) return stamped;
     const events = deriveEvents(s, stamped, actor, now, useSession.getState().people);
