@@ -24,8 +24,12 @@ body {
 .md code { background: rgb(245 245 244); border-radius: 0.25rem; padding: 0 0.25rem; font-size: 0.85em; }
 .md pre { background: rgb(245 245 244); border-radius: 0.375rem; padding: 0.5rem; overflow-x: auto; }
 .md blockquote { border-left: 3px solid rgb(214 211 209); padding-left: 0.75rem; color: rgb(87 83 78); }
-.md table { border-collapse: collapse; }
-.md th, .md td { border: 1px solid rgb(214 211 209); padding: 0.15rem 0.5rem; }
+.md table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
+.md th, .md td { border: 1px solid rgb(214 211 209); padding: 0.25rem 0.6rem; text-align: left; vertical-align: top; }
+.md th { background: rgb(241 245 249); font-weight: 600; }
+/* A single Enter in the editor stays a line break, as people expect in a notes box. */
+.md p, .md li { white-space: pre-line; }
+.md hr { border-color: rgb(214 211 209); }
 
 .flash {
   animation: unlock-flash 1.6s ease-out;

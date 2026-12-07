@@ -96,7 +96,7 @@ export function NotesEditor({ value, onSave, label = 'Notes' }: { value: string;
           value={f.value}
           onChange={(e) => f.onChange(e.target.value)}
           onBlur={f.onBlur}
-          placeholder="Markdown supported: **bold**, - bullets, - [ ] checkboxes, # headings"
+          placeholder="Markdown: **bold**, - bullets, - [ ] checkboxes, # headings, | tables |"
         />
       ) : (
         <div className="md text-sm" data-testid="notes-preview">
