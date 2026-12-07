@@ -1,3 +1,4 @@
+import { UNPARKED } from '../domain/engine/parking';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
@@ -508,8 +509,12 @@ export const usePunchlistStore = create<PunchlistState>()(
           && patch.blockedByTaskIds.some((dep) => wouldCreateCycle(id, dep, tasks))) {
           return false;
         }
+        // Starting work unparks a task; parking it stops "in progress".
+        let next = patch;
+        if (patch.inProgress) next = { ...next, ...UNPARKED };
+        if (patch.parked) next = { ...next, inProgress: false };
         set((s) => ({
-          tasks: patchById(s.tasks, id, patch.tags ? { ...patch, tags: normalizeTags(patch.tags) } : patch),
+          tasks: patchById(s.tasks, id, next.tags ? { ...next, tags: normalizeTags(next.tags) } : next),
         }));
         return true;
       },
@@ -559,7 +564,7 @@ export const usePunchlistStore = create<PunchlistState>()(
       },
 
       toggleTask: (id) => set((s) => {
-        const tasks = s.tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed, inProgress: false } : t));
+        const tasks = s.tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed, inProgress: false, ...UNPARKED } : t));
         return { tasks, orders: closeReturnedOrder({ tasks, orders: s.orders }, id) };
       }),
 

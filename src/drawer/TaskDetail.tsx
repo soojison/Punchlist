@@ -3,6 +3,8 @@ import { Plus, X } from 'lucide-react';
 import { usePunchlistStore } from '../store/usePunchlistStore';
 import { getDependencies, isReady, wouldCreateCycle } from '../domain/engine/blocking';
 import { downstreamOfTask } from '../domain/engine/unlocks';
+import { isParked, UNPARKED } from '../domain/engine/parking';
+import { todayISO } from '../lib/date';
 import type { Effort, Priority, Subtask } from '../domain/types';
 import { newId } from '../lib/id';
 import { orderInProject, orderProjectIds } from '../domain/orders';
@@ -119,6 +121,40 @@ export default function TaskDetail({ id, onClose }: { id: string; onClose: () =>
 
         <Attribution createdBy={task.createdBy} createdAt={task.createdAt} completedBy={task.completedBy} completedAt={task.completedAt} />
         <AssigneePicker value={task.assigneeId} onChange={(assigneeId) => patch({ assigneeId })} />
+        {!task.completed && (
+          <Section title="Parking">
+            {task.parked ? (
+              <>
+                {!isParked(task, todayISO()) && <p className="text-sm text-amber-700">The return date has passed, so this is back in your queue.</p>}
+                <Prop label="Unpark when…">
+                  <TextField
+                    label="Unpark when"
+                    multiline
+                    rows={2}
+                    value={task.parkedNote ?? ''}
+                    onSave={(v) => updateTask(id, { parkedNote: v })}
+                    placeholder="e.g. when it is warmer, or when someone can hold the ladder"
+                  />
+                </Prop>
+                <Prop label="Or return on (optional)">
+                  <input
+                    type="date"
+                    aria-label="Return on"
+                    className={inputCls}
+                    value={task.parkedUntil ?? ''}
+                    onChange={(e) => patch({ parkedUntil: e.target.value || null })}
+                  />
+                </Prop>
+                <button type="button" className={btnSecondary} onClick={() => patch({ ...UNPARKED })}>Unpark</button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-slate-500">Cannot or will not start yet? Set it aside. It stays out of Do Right Now until you unpark it.</p>
+                <button type="button" className={btnSecondary} onClick={() => patch({ parked: true })}>Park this task</button>
+              </>
+            )}
+          </Section>
+        )}
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
           <Prop label="Effort">
             <select className={inputCls} value={task.effort} onChange={(e) => patch({ effort: e.target.value as Effort })}>

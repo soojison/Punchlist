@@ -142,6 +142,12 @@ export interface Task extends Attributed {
   completed: boolean;
   /** Being worked on over several days: counts as started, so its parts are not "sitting". */
   inProgress?: boolean;
+  /** Set aside on purpose (can't or won't start yet); stays out of the queue until unparked. */
+  parked?: boolean;
+  /** When or why to unpark, e.g. "when it is warmer" or "needs a second person". */
+  parkedNote?: string;
+  /** Optional date on which a parked task returns to the queue by itself. */
+  parkedUntil?: DateString | null;
   completedBy?: string;
   completedAt?: number;
   /** User id of whoever is responsible for it; absent = unassigned. */

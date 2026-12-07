@@ -5,10 +5,11 @@ import {
 import { deleteTaskWithConfirm } from '../lib/deleteWithConfirm';
 import { usePunchlistStore } from '../store/usePunchlistStore';
 import {
-  getActionQueue, getAlerts, getSittingBoxes, type QueueSort,
+  getActionQueue, getAlerts, getParkedTasks, getSittingBoxes, type QueueSort,
 } from '../store/selectors';
 import { todayISO } from '../lib/date';
 import { completeTaskWithToast, startFocus } from '../lib/actions';
+import { UNPARKED } from '../domain/engine/parking';
 import {
   BlockerPill, DISTRESS_LABEL, EffortPill, PriorityBadge,
 } from '../components/Badges';
@@ -63,6 +64,7 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
   const blockedCount = byWho.filter((i) => i.blocked).length;
   const queue = showBlocked ? byWho : byWho.filter((i) => !i.blocked);
   const alerts = useMemo(() => getAlerts(data, activeTags, today), [data, activeTags, today]);
+  const parked = useMemo(() => getParkedTasks(data, activeTags, today), [data, activeTags, today]);
   const boxes = useMemo(() => getSittingBoxes(data, activeTags, today), [data, activeTags, today]);
 
   useEffect(() => {
@@ -246,6 +248,18 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
                       {task.inProgress ? 'Pause' : 'Start working'}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateTask(task.id, { parked: true });
+                      useDrawerStore.getState().open('task', task.id);
+                    }}
+                    className="font-semibold text-slate-500 hover:text-slate-800"
+                    title="Set aside until you are ready; add when or why in the task"
+                  >
+                    Park
+                  </button>
                   {!blocked && (
                     <button
                       type="button"
@@ -290,6 +304,27 @@ export default function ActionQueue({ onViewSitting }: { onViewSitting?: () => v
             </li>
           ))}
         </ul>
+      )}
+      {parked.length > 0 && (
+        <details className={`${card} !p-0`}>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">
+            {`Parked (${parked.length})`}
+            <span className="ml-2 font-normal text-slate-500">set aside until you are ready</span>
+          </summary>
+          <ul aria-label="Parked tasks" className="divide-y divide-slate-100 border-t border-slate-100">
+            {parked.map(({ task, project }) => (
+              <li key={task.id} className="flex items-start gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <button type="button" className="text-left text-sm font-semibold text-slate-900 hover:underline" onClick={() => useDrawerStore.getState().open('task', task.id)}>{task.title}</button>
+                  <p className="text-xs text-slate-500">{project?.title ?? 'No project'}</p>
+                  {task.parkedNote?.trim() && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{task.parkedNote}</p>}
+                  {task.parkedUntil && <Badge tone="slate" className="mt-1">{`Back on ${task.parkedUntil}`}</Badge>}
+                </div>
+                <button type="button" className={btnSecondary} aria-label={`Unpark ${task.title}`} onClick={() => updateTask(task.id, { ...UNPARKED })}>Unpark</button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

@@ -68,6 +68,14 @@ export default function App() {
     setProjectId(id);
     setView('projects');
   };
+  // "Open project page" from a project drawer.
+  const projectPageRequest = useDrawerStore((s) => s.projectPageRequest);
+  useEffect(() => {
+    if (!projectPageRequest) return;
+    openProject(projectPageRequest);
+    useDrawerStore.getState().clearProjectPageRequest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectPageRequest]);
   const viewSitting = () => {
     setOrdersFilter('sitting');
     setView('orders');

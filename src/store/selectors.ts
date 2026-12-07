@@ -3,6 +3,7 @@ import type {
 } from '../domain/types';
 import type { AppData } from './usePunchlistStore';
 import { getDependencies, isReady, type Dependency } from '../domain/engine/blocking';
+import { isParked } from '../domain/engine/parking';
 import { sortByStep, taskLevels } from '../domain/taskOrder';
 import {
   distressForTask, EFFORT_MINUTES, scoreBreakdown, type ScoreBreakdown, type ScoreContext,
@@ -72,7 +73,7 @@ export function getActionQueue(
     unblocks: (a, b) => b.unlocks - a.unlocks || b.score.total - a.score.total,
   };
   return data.tasks
-    .filter((t) => !t.completed)
+    .filter((t) => !t.completed && !isParked(t, today))
     .filter((t) => matchesTags(effectiveTags(t, data.projects), activeTags))
     .map((task): QueueItem => {
       const ready = isReady(task, data.tasks, data.orders);
@@ -104,7 +105,7 @@ export interface Counts {
 
 /** Numbers for the header and tab badges (not narrowed by tag filters). */
 export function getCounts(data: AppData, today: DateString): Counts {
-  const open = data.tasks.filter((t) => !t.completed);
+  const open = data.tasks.filter((t) => !t.completed && !isParked(t, today));
   const ready = open.filter((t) => isReady(t, data.tasks, data.orders)).length;
   return {
     ready,
@@ -114,6 +115,13 @@ export function getCounts(data: AppData, today: DateString): Counts {
     activeDistress: data.distress.filter((d) => d.status !== 'Resolved').length,
     projects: data.projects.length,
   };
+}
+
+/** Tasks set aside for now, oldest first. */
+export function getParkedTasks(data: AppData, activeTags: string[], today: DateString): { task: Task; project: Project | undefined }[] {
+  return data.tasks
+    .filter((t) => isParked(t, today) && matchesTags(effectiveTags(t, data.projects), activeTags))
+    .map((task) => ({ task, project: data.projects.find((p) => p.id === task.projectId) }));
 }
 
 /** Delivered orders whose tasks have not been finished, from the day they arrive. */

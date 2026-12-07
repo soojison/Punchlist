@@ -13,7 +13,8 @@ const LABEL = {
   distress: 'Distress details',
 } as const;
 
-function Frame({ item, onClose }: { item: ItemRef; onClose: () => void }) {
+/** `onClose` (Esc, tapping outside) closes everything; `onBack` (the chevron, or this item being deleted) steps back one. */
+function Frame({ item, onClose, onBack }: { item: ItemRef; onClose: () => void; onBack: () => void }) {
   const ref = useRef<HTMLElement>(null);
   useFocusTrap(ref, onClose, '[data-autofocus]');
 
@@ -27,10 +28,10 @@ function Frame({ item, onClose }: { item: ItemRef; onClose: () => void }) {
         aria-label={LABEL[item.kind]}
         className="fixed inset-y-0 right-0 z-40 flex w-full flex-col bg-white shadow-2xl sm:max-w-md"
       >
-        {item.kind === 'task' && <TaskDetail id={item.id} onClose={onClose} />}
-        {item.kind === 'order' && <OrderDetail id={item.id} onClose={onClose} />}
-        {item.kind === 'project' && <ProjectDetail id={item.id} onClose={onClose} />}
-        {item.kind === 'distress' && <DistressDetail id={item.id} onClose={onClose} />}
+        {item.kind === 'task' && <TaskDetail id={item.id} onClose={onBack} />}
+        {item.kind === 'order' && <OrderDetail id={item.id} onClose={onBack} />}
+        {item.kind === 'project' && <ProjectDetail id={item.id} onClose={onBack} />}
+        {item.kind === 'distress' && <DistressDetail id={item.id} onClose={onBack} />}
       </aside>
     </>
   );
@@ -44,6 +45,7 @@ function Frame({ item, onClose }: { item: ItemRef; onClose: () => void }) {
 export default function ItemDrawer() {
   const item = useDrawerStore((s) => s.item);
   const close = useDrawerStore((s) => s.close);
+  const back = useDrawerStore((s) => s.back);
   if (!item) return null;
-  return <Frame key={`${item.kind}:${item.id}`} item={item} onClose={close} />;
+  return <Frame key={`${item.kind}:${item.id}`} item={item} onClose={close} onBack={back} />;
 }

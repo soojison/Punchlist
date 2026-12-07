@@ -15,6 +15,8 @@ import {
 import { usePunchlistStore } from '../store/usePunchlistStore';
 import { getProjectSteps } from '../store/selectors';
 import { isOrderUsed, tasksWaitingOnOrder } from '../domain/engine/unlocks';
+import { isParked } from '../domain/engine/parking';
+import { todayISO } from '../lib/date';
 import { completeTaskWithToast } from '../lib/actions';
 import { useToast } from '../components/toast';
 import { DISTRESS_LABEL } from '../components/Badges';
@@ -368,8 +370,8 @@ export default function ProjectMap({ projectId, onSelect, onQuickAdd }: Props) {
                     <button type="button" className={`text-left text-xs font-semibold hover:underline ${task.completed ? 'text-slate-400 line-through' : 'text-slate-900'}`} onClick={() => useDrawerStore.getState().open('task', task.id)}>{task.title}</button>
                     <EffortPill effort={task.effort} />
                     <PriorityBadge priority={task.priority} />
-                    <Badge tone={task.completed ? 'emerald' : task.inProgress ? 'sky' : ready ? 'indigo' : 'red'}>
-                      {task.completed ? 'Done' : task.inProgress ? 'In progress' : ready ? 'Ready' : 'Blocked'}
+                    <Badge tone={task.completed ? 'emerald' : task.inProgress ? 'sky' : isParked(task, todayISO()) ? 'slate' : ready ? 'indigo' : 'red'}>
+                      {task.completed ? 'Done' : task.inProgress ? 'In progress' : isParked(task, todayISO()) ? 'Parked' : ready ? 'Ready' : 'Blocked'}
                     </Badge>
                     <span className="ml-auto flex items-center">
                       <button type="button" aria-label={`Move ${task.title} up`} disabled={firstInStep} onClick={() => moveTaskBy(task.id, -1)} className="p-1 text-slate-400 hover:text-slate-800 disabled:opacity-30">
