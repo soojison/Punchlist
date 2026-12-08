@@ -45,6 +45,18 @@ describe('task in progress', () => {
     expect(groupOrders(s(), [], todayISO()).delivered[0].inProgressDays).toBeNull();
   });
 
+  it('keeps the first start day through pause, restart and completion', () => {
+    const { tid } = seed();
+    act(() => s().updateTask(tid, { inProgress: true }));
+    const first = addDays(todayISO(), -5);
+    act(() => s().updateTask(tid, { startedAt: first }));
+    act(() => s().updateTask(tid, { inProgress: false }));
+    act(() => s().updateTask(tid, { inProgress: true }));
+    expect(s().tasks.find((t) => t.id === tid)!.startedAt).toBe(first);
+    act(() => s().toggleTask(tid));
+    expect(s().tasks.find((t) => t.id === tid)!.startedAt).toBe(first);
+  });
+
   it('clears the flag when the task is completed and reopened', () => {
     const { tid } = seed();
     act(() => s().updateTask(tid, { inProgress: true }));

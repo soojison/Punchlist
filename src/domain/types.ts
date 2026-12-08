@@ -153,6 +153,8 @@ export interface Task extends Attributed {
   inProgress?: boolean;
   /** Day work started; drives the "In progress Xd" label. Cleared when paused, parked or completed. */
   inProgressSince?: DateString;
+  /** First day work ever started. Write-once: survives pause, restart and completion, for stats. */
+  startedAt?: DateString;
   /** Set aside on purpose (can't or won't start yet); stays out of the queue until unparked. */
   parked?: boolean;
   /** When or why to unpark, e.g. "when it is warmer" or "needs a second person". */

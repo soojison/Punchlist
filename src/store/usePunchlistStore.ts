@@ -564,7 +564,12 @@ export const usePunchlistStore = create<PunchlistState>()(
         }
         // Starting work unparks a task; parking it stops "in progress".
         let next = patch;
-        if (patch.inProgress) next = { ...next, ...UNPARKED, inProgressSince: todayISO() };
+        if (patch.inProgress) {
+          const startedAt = tasks.find((t) => t.id === id)?.startedAt ?? todayISO();
+          next = {
+            ...next, ...UNPARKED, inProgressSince: todayISO(), startedAt,
+          };
+        }
         if (patch.parked) next = { ...next, inProgress: false };
         if (next.inProgress === false) next = { ...next, inProgressSince: undefined };
         set((s) => ({
