@@ -30,7 +30,7 @@ const FILTERS: { key: OrderFilter; label: string }[] = [
 
 function OrderCard({ data, today }: { data: OrderCardData; today: string }) {
   const {
-    order, projects: orderProjects, unlocks, daysSitting,
+    order, projects: orderProjects, unlocks, daysSitting, inProgressDays,
   } = data;
   const allProjects = usePunchlistStore((s) => s.projects);
   const allTasks = usePunchlistStore((s) => s.tasks);
@@ -60,6 +60,11 @@ function OrderCard({ data, today }: { data: OrderCardData; today: string }) {
               {sitting && (
                 <Badge tone="orange">
                   {daysSitting === 0 ? 'Sitting since today' : `Sitting ${daysSitting}d unstarted`}
+                </Badge>
+              )}
+              {inProgressDays !== null && (
+                <Badge tone="sky">
+                  {inProgressDays === 0 ? 'In progress' : `In progress ${inProgressDays}d`}
                 </Badge>
               )}
               <AssigneeChip uid={order.assigneeId} />

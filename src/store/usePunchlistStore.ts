@@ -564,8 +564,9 @@ export const usePunchlistStore = create<PunchlistState>()(
         }
         // Starting work unparks a task; parking it stops "in progress".
         let next = patch;
-        if (patch.inProgress) next = { ...next, ...UNPARKED };
+        if (patch.inProgress) next = { ...next, ...UNPARKED, inProgressSince: todayISO() };
         if (patch.parked) next = { ...next, inProgress: false };
+        if (next.inProgress === false) next = { ...next, inProgressSince: undefined };
         set((s) => ({
           tasks: patchById(s.tasks, id, next.tags ? { ...next, tags: normalizeTags(next.tags) } : next),
         }));
@@ -617,7 +618,7 @@ export const usePunchlistStore = create<PunchlistState>()(
       },
 
       toggleTask: (id) => set((s) => {
-        const tasks = s.tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed, inProgress: false, ...UNPARKED } : t));
+        const tasks = s.tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed, inProgress: false, inProgressSince: undefined, ...UNPARKED } : t));
         return { tasks, orders: closeReturnedOrder({ tasks, orders: s.orders }, id) };
       }),
 

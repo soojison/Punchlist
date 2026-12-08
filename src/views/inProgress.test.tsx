@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import App from '../App';
-import { todayISO } from '../lib/date';
+import { addDays, todayISO } from '../lib/date';
+import { groupOrders } from '../store/selectors';
 import { emptyData, usePunchlistStore } from '../store/usePunchlistStore';
 
 const s = () => usePunchlistStore.getState();
@@ -29,6 +30,19 @@ describe('task in progress', () => {
     expect(screen.getByText('In progress')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.getByRole('region', { name: 'Boxes sitting around' })).toBeInTheDocument();
+  });
+
+  it('stamps the start day, labels the box "In progress Nd", and clears the stamp on pause', () => {
+    const { oid, tid } = seed();
+    act(() => s().updateTask(tid, { inProgress: true }));
+    expect(s().tasks.find((t) => t.id === tid)!.inProgressSince).toBe(todayISO());
+    act(() => s().updateTask(tid, { inProgressSince: addDays(todayISO(), -3) }));
+    const card = groupOrders(s(), [], todayISO()).delivered.find((c) => c.order.id === oid)!;
+    expect(card.inProgressDays).toBe(3);
+    expect(card.daysSitting).toBeNull();
+    act(() => s().updateTask(tid, { inProgress: false }));
+    expect(s().tasks.find((t) => t.id === tid)!.inProgressSince).toBeUndefined();
+    expect(groupOrders(s(), [], todayISO()).delivered[0].inProgressDays).toBeNull();
   });
 
   it('clears the flag when the task is completed and reopened', () => {

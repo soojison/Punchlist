@@ -13,6 +13,7 @@ import {
 } from '../domain/engine/nudger';
 import { downstreamOfTask, tasksWaitingOnOrder } from '../domain/engine/unlocks';
 import { matchesTags, tagGroup, TAG_GROUP_ORDER } from '../lib/tags';
+import { daysBetween } from '../lib/date';
 import { orderInProject } from '../domain/orders';
 import { orderProjectIds } from '../domain/orders';
 
@@ -204,6 +205,14 @@ export interface OrderCardData {
   projects: Project[];
   unlocks: Task[];
   daysSitting: number | null;
+  /** Days since the longest-running in-progress task waiting on this order started (0 if undated); null if none. */
+  inProgressDays: number | null;
+}
+
+function inProgressDaysFor(unlocks: Task[], today: DateString): number | null {
+  const started = unlocks.filter((t) => t.inProgress);
+  if (started.length === 0) return null;
+  return Math.max(...started.map((t) => (t.inProgressSince ? daysBetween(t.inProgressSince, today) : 0)));
 }
 
 export function groupOrders(
@@ -218,13 +227,15 @@ export function groupOrders(
   data.orders
     .filter((o) => matchesTags(effectiveTags(o, data.projects), activeTags))
     .forEach((order) => {
+      const unlocks = tasksWaitingOnOrder(order.id, data.tasks);
       groups[ORDER_GROUP_OF[order.status]].push({
         order,
         projects: orderProjectIds(order)
           .map((id) => data.projects.find((p) => p.id === id))
           .filter((p): p is Project => Boolean(p)),
-        unlocks: tasksWaitingOnOrder(order.id, data.tasks),
+        unlocks,
         daysSitting: sitting.get(order.id) ?? null,
+        inProgressDays: order.status === 'Delivered' ? inProgressDaysFor(unlocks, today) : null,
       });
     });
   return groups;
