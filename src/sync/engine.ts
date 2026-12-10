@@ -43,6 +43,9 @@ export function startSync(db: Firestore, wid: string = DEFAULT_WORKSPACE): () =>
     const state = usePunchlistStore.getState();
     const writes: Promise<void>[] = [];
     COLLECTIONS.forEach((name) => {
+      // Until a collection's first snapshot lands, `synced` is empty and every local
+      // record looks new: pushing then would overwrite newer cloud records with stale ones.
+      if (!firstSnapshot.has(name)) return;
       const { upserts, deletes } = diffLocal(state[name] as Entity[], synced[name], inflight[name], inflightDeletes[name]);
       upserts.forEach((item) => {
         inflight[name].set(item.id, item.updatedAt ?? 0);
