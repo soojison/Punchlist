@@ -1,12 +1,12 @@
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import type { Firestore } from 'firebase/firestore';
 import { emptyData, usePunchlistStore } from '../store/usePunchlistStore';
 import type { Task } from '../domain/types';
-import { startSync } from './engine';
+import { LOADING_TIMEOUT_MS, startSync, useSyncStatus } from './engine';
 
-type Listener = (snap: { docs: { data: () => unknown }[] }) => void;
+type Listener = (snap: { docs: { data: () => unknown }[]; metadata: { fromCache: boolean } }) => void;
 const listeners = new Map<string, Listener>();
 const setDocMock = vi.fn().mockResolvedValue(undefined);
 
@@ -21,7 +21,9 @@ vi.mock('firebase/firestore', () => ({
   deleteDoc: vi.fn().mockResolvedValue(undefined),
 }));
 
-const snap = (items: unknown[]) => ({ docs: items.map((d) => ({ data: () => d })) });
+const snap = (items: unknown[], fromCache = false) => ({
+  docs: items.map((d) => ({ data: () => d })), metadata: { fromCache },
+});
 const task = (over: Partial<Task>) => ({
   id: 't1', projectId: null, title: 'Hang lamp', isReturnTask: false, linkedOrderId: null,
   effort: 'Medium', priority: 'Medium', blockedByTaskIds: [], blockedByOrderIds: [], completed: false, tags: [], ...over,
@@ -49,6 +51,37 @@ describe('startSync', () => {
     expect(usePunchlistStore.getState().tasks[0].completed).toBe(true);
     expect(written()).not.toContain('workspaces/w/tasks/t1');
     stop();
+  });
+
+  describe('loading state', () => {
+    const reportAll = (fromCache: boolean) => listeners.forEach((l) => l(snap([], fromCache)));
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('is on until every collection reports server data, ignoring cached snapshots', () => {
+      const stop = startSync({} as Firestore, 'w');
+      expect(useSyncStatus.getState().loading).toBe(true);
+      reportAll(true);
+      expect(useSyncStatus.getState().loading).toBe(true);
+      reportAll(false);
+      expect(useSyncStatus.getState().loading).toBe(false);
+      stop();
+    });
+
+    it('gives up waiting after the timeout so offline use is not blocked', () => {
+      const stop = startSync({} as Firestore, 'w');
+      reportAll(true);
+      vi.advanceTimersByTime(LOADING_TIMEOUT_MS);
+      expect(useSyncStatus.getState().loading).toBe(false);
+      stop();
+    });
+
+    it('turns off on error and when sync stops', () => {
+      const stop = startSync({} as Firestore, 'w');
+      stop();
+      expect(useSyncStatus.getState().loading).toBe(false);
+    });
   });
 
   it('still pushes a local-only task once its collection has reported', () => {

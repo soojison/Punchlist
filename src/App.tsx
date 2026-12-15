@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Box, FolderKanban, HeartPulse, History, Layers, Package, Plus, Zap,
+  Box, FolderKanban, HeartPulse, History, Layers, Loader2, Package, Plus, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import TagFilterBar from './components/TagFilterBar';
@@ -8,6 +8,7 @@ import QuickAddModal, { type QuickAddInitial } from './components/QuickAddModal'
 import Toaster from './components/Toaster';
 import Badge, { type BadgeTone } from './components/Badge';
 import SyncControl from './sync/SyncControl';
+import { useSyncStatus } from './sync/engine';
 import ItemDrawer from './drawer/ItemDrawer';
 import FocusMode from './focus/FocusMode';
 import { useDrawerStore } from './drawer/useDrawerStore';
@@ -39,6 +40,7 @@ const BADGE_TONE: Record<ViewKey, BadgeTone> = {
 };
 
 export default function App() {
+  const syncLoading = useSyncStatus((s) => s.loading);
   const [view, setView] = useState<ViewKey>('queue');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [ordersFilter, setOrdersFilter] = useState<OrderFilter>('all');
@@ -148,7 +150,18 @@ export default function App() {
         </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="relative mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8" aria-busy={syncLoading}>
+        {syncLoading && (
+          <div
+            role="status"
+            className="absolute inset-0 z-20 flex items-start justify-center bg-white/80 pt-32 backdrop-blur-sm"
+          >
+            <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <Loader2 size={18} className="animate-spin" aria-hidden />
+              Syncing your latest changes…
+            </p>
+          </div>
+        )}
         <TagFilterBar />
         {view === 'queue' && <ActionQueue onViewSitting={viewSitting} />}
         {view === 'orders' && (

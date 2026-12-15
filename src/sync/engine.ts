@@ -8,16 +8,24 @@ import { applyRemote, diffLocal, type Entity } from './reconcile';
 export type SyncStatus = 'off' | 'connecting' | 'syncing' | 'synced' | 'error';
 const DEFAULT_WORKSPACE = 'home';
 
+/** Longest the UI waits for the server's data (e.g. offline) before showing what is stored locally. */
+export const LOADING_TIMEOUT_MS = 5000;
+
 interface SyncUiState {
   status: SyncStatus;
   error: string;
+  /** True from when sync starts until every collection has reported server data (or the wait times out). */
+  loading: boolean;
   setStatus: (status: SyncStatus, error?: string) => void;
+  setLoading: (loading: boolean) => void;
 }
 
 export const useSyncStatus = create<SyncUiState>((set) => ({
   status: 'off',
   error: '',
+  loading: false,
   setStatus: (status, error = '') => set({ status, error }),
+  setLoading: (loading) => set({ loading }),
 }));
 
 /**
@@ -26,15 +34,18 @@ export const useSyncStatus = create<SyncUiState>((set) => ({
  * last write wins. Returns a stop function.
  */
 export function startSync(db: Firestore, wid: string = DEFAULT_WORKSPACE): () => void {
-  const { setStatus } = useSyncStatus.getState();
+  const { setStatus, setLoading } = useSyncStatus.getState();
   const synced = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map<string, number>()])) as Record<CollectionName, Map<string, number>>;
   const inflight = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map<string, number>()])) as Record<CollectionName, Map<string, number>>;
   const inflightDeletes = Object.fromEntries(COLLECTIONS.map((c) => [c, new Set<string>()])) as Record<CollectionName, Set<string>>;
   const firstSnapshot = new Set<CollectionName>();
+  // Snapshots served from Firestore's offline cache can be stale; only server data ends the loading state.
+  const serverSnapshot = new Set<CollectionName>();
   let stopped = false;
 
   const fail = (err: unknown) => {
     if (stopped) return;
+    setLoading(false);
     setStatus('error', err instanceof Error ? err.message : 'Sync failed');
   };
 
@@ -74,6 +85,8 @@ export function startSync(db: Firestore, wid: string = DEFAULT_WORKSPACE): () =>
       // setState (not the store's own set) keeps remote updatedAt values.
       if (result.changed) usePunchlistStore.setState({ [name]: result.items });
       firstSnapshot.add(name);
+      if (!snap.metadata?.fromCache) serverSnapshot.add(name);
+      if (serverSnapshot.size === COLLECTIONS.length) setLoading(false);
       if (firstSnapshot.size === COLLECTIONS.length && useSyncStatus.getState().status === 'connecting') setStatus('synced');
       push();
     },
@@ -82,9 +95,13 @@ export function startSync(db: Firestore, wid: string = DEFAULT_WORKSPACE): () =>
 
   const unsubscribeStore = usePunchlistStore.subscribe(push);
   setStatus('connecting');
+  setLoading(true);
+  const loadingTimer = setTimeout(() => { if (!stopped) setLoading(false); }, LOADING_TIMEOUT_MS);
 
   return () => {
     stopped = true;
+    clearTimeout(loadingTimer);
+    setLoading(false);
     unsubscribes.forEach((u) => u());
     unsubscribeStore();
     setStatus('off');
